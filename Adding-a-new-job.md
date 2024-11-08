@@ -1,0 +1,1 @@
+This page (wip) walks you through the process of adding a new job to FFXIV in the Shell.
