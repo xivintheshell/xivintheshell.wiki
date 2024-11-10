@@ -246,6 +246,19 @@ Be sure to make liberal use of the helper functions mentioned above in "Accessin
 
 # Non-Code Stuff
 
+## Maintaining a job implementation
+At the time of writing, FFXIV in the Shell still only has two jobs in this codebase: BLM and PCT. The process for adding support for a new job is still very much up in the air, but we will most likely ask contributors that add new jobs to be primarily responsible for making fixes/changes for their jobs. Please keep in mind that we (the core devs behind FFXIV in the Shell) maintain this site entirely as a passion project, and we have full-time jobs and lives outside of FFXIV: we try our best to be available and respond to questions/bug reports quickly, but this project is not anybody's #1 priority. If you become a job maintainer, try your best to make these expectations clear to those users for yourself.
+
+## In-depth game knowledge
+FFXIV in the Shell does its best to faithfully replicate the combat system of FFXIV. Most logic for stuff common to all jobs (caster tax, FPS adjustments, the actor tick) is already implemented for you, but you should still know the ins and outs of whatever job you're implementing. Looking through application delay spreadsheets and the official job guide will get you a decent chunk of the way, but when adding code for a job, you'll have to consider edge-case interactions that you might never encounter in normal game play. Such cases are too numerous to count, but here are a few questions to ask yourself before you put code to text editor:
+- What happens if I let a buff naturally expire without consuming it? Example: a very common PCT opti trick is to let the Aetherhues buff time out under Subtractive Palette to possibly increase the job's gauge generation by gaining a cast of Water in Blue.
+- What happens if I try to click off a buff before it would time out? Some buffs (like PCT Aetherhues) actually can't be clicked off at all.
+- What if there are multiple buffs that could possibly be consumed at once? Example: if a BLM has both Swiftcast and Triplecast active, Swiftcast will be consumed first. If Firestarter is also active and you try to cast Fire III, then the Firestarter buff will be consumed, and Swift/Triple left alone. Interactions like this tend to intuitively make sense, but may require some extra thought to properly encode.
+
+You don't have to answer all of these questions right away: start things simple, and make fixes and changes iteratively. It's OK to not know everything at first (after all, that's what user bug reports are for), but you should be ready to test and verify edge case interactions.
+
+If you ever have questions about game mechanics, try asking around in the FFXIV in the Shell dev channel, your job's channel in The Balance, or in [#battle_system_discussion](https://discord.com/channels/277897135515762698/1199477934075953242) (requires the "Battle System" role).
+
 # Miscellaneous
 ## Implementing additional job features
 ### Level syncing and traits
