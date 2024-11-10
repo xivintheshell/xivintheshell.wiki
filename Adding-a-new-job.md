@@ -85,6 +85,8 @@ function makeResource(
 
 Any resources declared via this function will automatically be initalized to `GameState.resources`. We strongly recommend making a helper function (like `makeBLMResource` that just calls `makeResource(ShellJob.BLM, ...)`) to avoid extra typing. You'll use this function for both job gauge elements and buffs; we'll determine how they're rendered later on.
 
+***
+
 #### Gauge example: Astral Soul
 A BLM's Astral Soul gauge starts at 0 every time they enter a fire phase, gaining stacks when certain spells are cast.
 ```
@@ -92,12 +94,16 @@ makeBLMResource(ResourceType.AstralSoul, 6);
 ```
 And that's it! It's really that simple. We'll deal with the logic of manipulating this gauge when we declare skills.
 
+***
+
 #### Buff example: Triplecast
 Using Triplecast applies a 3-stack buff to the BLM that lasts for 15.7 seconds. Although the official tooltip claims its duration to be 15 seconds, empirical measurements consistently find its duration to be longer.
 ```
 makeBLMResource(ResourceType.Triplecast, 3, {timeout: 15.7});
 ```
 Once again pretty painless. Note that most in-game buffs have durations longer than that stated in the tooltip; whether or not you need to put in the effort to find the more precise value is up to you and largely depends on the buff in question.
+
+***
 
 ### Adding Job State
 Create a class that extends the abstract `GameState` class, like `BLMState`. The constructor is called once at the start of a simulation, and takes as argument a `GameConfig` object that describes the active timeline's level, spell speed, and other combat stats/simulation parameters. Don't forget to call `super(config)`, which initializes the object's `resources` and `cooldowns` states.
@@ -135,28 +141,103 @@ We very very strongly recommend that you create helper functions on your job sta
 
 Here are a few pre-defined `GameState` helper functions you may find useful:
 
+***
+
 ```ts
 function hasResourceAvailable(rscType: ResourceType, atLeast?: number): boolean
 ```
 Checks if `rscType` has at least `atLeast ?? 1` stacks available.
 
+***
 
 ```ts
 function enqueueResourceDrop(rscType: ResourceType, delay?: number, toConsume?: number)
 ```
 Starts a timer that will consume `toConsume` (or all available if unspecified) stacks of `rscType` after `delay` seconds. If `delay` is unspecified, then the method will try to determine the timeout from its `makeResource` declaration.
 
+***
+
 ```ts
 function tryConsumeResource(rscType: ResourceType, removeTimerIfEmpty=true)
 ```
-Attempts to consume a single stack of the resource, clearing its drop timer if the resource reaches 0 stacks.
+Attempts to consume a single stack of the resource, canceling its drop timer if the resource reaches 0 stacks.
+
+***
 
 ## 3. Adding Skills
 _Tip_: When adding a new job, don't try to add everything at once--start by picking one or two very simple skills (like a combo GCD or party buff), figure out what buffs/resources it manipulates, and then skip ahead to steps 4+5 to make sure everything is in working order.
 
-### Role Actions
+All skills should be declared through the `makeSpell`/`makeWeaponskill` and `makeAbility`/`makeResourceAbility` functions. Let's take a look at the signature of `makeSpell`, defined in `src/Game/Skills.ts`:
 
-### Hotbar Display Properties
+```ts
+type SkillAutoReplace = {
+    trait: TraitName,
+    otherSkill: SkillName,
+}
+type ConditionalSkillReplace<T extends GameState> = {
+    newSkill: SkillName,
+    condition: (state: Readonly<T>) => boolean,
+}
+type ResourceCalculationFn<T> = (state: Readonly<T>) => number;
+type StatePredicate<T> = (state: Readonly<T>) => boolean;
+type EffectFn<T> = (state: T, node: ActionNode) => void;
+type PotencyModifierFn<T> = (state: Readonly<T>) => PotencyModifier[];
+
+function makeSpell<T extends GameState>(
+    jobs: ShellJob | ShellJob[],
+    name: SkillName,
+    unlockLevel: number,
+    params: Partial<{
+        assetPath: string,
+        autoUpgrade: SkillAutoReplace,
+        autoDowngrade: SkillAutoReplace,
+        aspect: Aspect,
+        replaceIf: ConditionalSkillReplace<T>[],
+        startOnHotbar: boolean,
+        highlightIf: StatePredicate<T>,
+        castTime: number | ResourceCalculationFn<T>,
+        recastTime: number | ResourceCalculationFn<T>,
+        manaCost: number | ResourceCalculationFn<T>,
+        potency: number | ResourceCalculationFn<T> | Array<[TraitName, number]>,
+        jobPotencyModifiers: PotencyModifierFn<T>,
+        applicationDelay: number,
+        validateAttempt: StatePredicate<T>,
+        isInstantFn: StatePredicate<T>,
+        onConfirm: EffectFn<T>,
+        onApplication: EffectFn<T>,
+    }>
+): Spell<T> 
+```
+Here's a breakdown of the parameters:
+- Mandatory for all skills:
+    - `jobs`: The job you're currently writing, or a list of jobs if this is a role action.
+    - `name`: The name of the skill.
+    - `unlockLevel`: The level where this skil is first unlocked (consult the official job guide for help). This is used for level syncing; when starting out feel free to just set it to the level cap and come back to it later.
+- Cosmetic hotbar display properties:
+    - `assetPath`: The path to the skill's PNG icon, relative to `src/Components/Assets`. If left unspecified, this is inferred from the job and skill name.
+    - `autoUpgrade`/`autoDowngrade`: Ability replacements when level syncing up/down, like High Fire II vs. Fire II and High Thunder vs. Thunder IV on BLM. If one of these fields is specified for a skill, the hotbar (and any line presets) will automatically replace the skill with the appropriate upgraded/downgraded version.
+    - `replaceIf`: Hotbar replacements that occur when certain conditions on the current game state are true, such as PCT's filler GCD changing between Fire in Red/Aero in Green/Water in Blue. These replacements will also be applied to preset lines and imports.
+    - `startOnHotbar`: Whether or not a skill should start on the hotbar (defaults to true). Set this to false if the skill is only displayed as a replacement of another skill's hotbar slot, like Paradox on BLM or Aero in Green/Water in Blue on PCT.
+    - `highlightIf`: Determines if a skill should be highlighted (yellow dashed border) on the hotbar in the current game state.
+- Skill game data and properties:
+    - `aspect`: The aspect (Fire, Ice, Thunder, etc.) of the damage this skill applies. Pretty much only relevant for BLM.
+    - `castTime`: The cast time of the ability, either a static number or a function of the current game state. If the ability in question scales off sps/sks, or can be affected by a haste buff, the value/function should explicitly reflect this. Defaults to 0 (instant cast).
+    - `recastTime`: The GCD recast time of the ability, also either a static number or function. Defaults to 2.5 (not scaled to sps/sks).
+    - `manaCost`: The MP cost of the ability, again either a number or function of the game state. Defaults to 0.
+    - `potency`: The base, tooltip potency value of the ability. You should almost always specify this as a scalar and encode any self-buffs via `jobPotencyModifiers`, but you may specify a function of the state instead as a backdoor. If the ability's potency is affected by level sync traits, then you can pass an array of traits + the potency of the skill when that trait is active; feel free to ignore this aspect if you're just starting out. Defaults to 0.
+    - `jobPotencyModifiers`: Called when the spell snapshots to determines any self-buffs that should be applied to the damage. Tinctures and party buffs are automatically captured outside of this function.
+    - `applicationDelay`: The time (in seconds) between the spell's snapshot and when damage actually applies to the boss. Most values can be found in [this spreadsheet](https://docs.google.com/spreadsheets/d/1Emevsz5_oJdmkXy23hZQUXimirZQaoo5BejSzL3hZ9I/edit?gid=1868377879#gid=1868377879). Defaults to 0
+    - `validateAttempt`: A predicate that determines whether or not the skill can be used in the current state.
+    - `isInstantFn`: A predicate that checks whether this ability is instant cast. Defaults to always return true.
+- Side effects:
+    - `onConfirm`: A function that takes the job state at the skill's snapshot (slidecast) window, and modifies the state in-place. Most resource consumption/generation should be performed here.
+    - `onApplication`: A function that takes the job state at the skill's damage application time, and modifies the state in-place. If you have an effect that takes place on damage application, but needs to know the state during the skill's snapshot, then you should instead modify `onConfirm` to add a call to `state.addEvent` with the application delay.
+
+As with resource declarations, it is highly recommended that you make a helper function like `makeGCD_BLM` that calls `makeSpell`/`makeWeaponskill` with common parameters like the job and cast/recast formulae (accessible via `state.config.adjustedCastTime` and `state.config.adjustedGCD`.
+
+`makeAbility` (used for oGCDs) functions very similarly, with the only additional parameter an extra `cooldown` argument that determines the recast of the ability, and the corresponding `ResourceType` object for the cooldown.
+
+Be sure to make liberal use of the helper functions mentioned above in "Accessing gauge and job durations;" your life will be a lot easier for it.
 
 ## 4. Adding Display Logic
 ## 5. Gluing it All Together
@@ -170,13 +251,15 @@ _Tip_: When adding a new job, don't try to add everything at once--start by pick
 ### Level syncing and traits
 ### Adding on-hit effects
 ### Excluding your own job's buffs from the marker menu
+### Preventing buffs from being clicked off
+### Adding buff highlights to the timeline display
 ### Raising xivanalysis-style warnings
 ### Supporting resource overrides
 ## Help! I named a skill wrong and I need to fix it without breaking timelines!
 ## Exporting to Amarantine's Combat Simulator
 
 # Unimplemented Game Features
-The following game features are not currently supported by xivintheshell.
+The following game features are not currently supported by FFXIV in the Shell.
 
 <table>
 <thead><tr>
