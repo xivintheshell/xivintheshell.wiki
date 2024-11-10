@@ -20,6 +20,17 @@ All logic is routed through the global `controller` object, exported by `Control
 When adding a new job, the majority of your changes will occur in `Components/Jobs/JOB_NAME.tsx` and `Game/Jobs/JOB_NAME.ts`. You will also need to change some parts of `Controller/Controller.ts` to glue these elements together; if you make changes to implement additional game systems/features, you will likely need to touch other files as well.
 
 ## Control Flow and Data Model
+The global `controller` singleton tracks all timelines that the user has created, as well as the state of the currently-simulated timeline. For the most part, all the logic you'll need to worry about lies within the `controller.game` `GameState` object, which is responsible for the simulation state of the active timeline. This object is re-initialized whenever the active timeline is changed.
+
+The `GameState` (`src/Game/GameState.ts`) class maintains job-specific gauge and hotbar information, most of which is defined in a job child class like `BLMState` (`src/Game/Jobs/BLM.ts`). Most importantly, the base class contains a `resources` property and a `cooldowns` property, which as you might expect, track the player's currently available resources (job gauges, ability charges, and buffs) and cooldowns. For the most part, all job-specific logic follows a very predictable structure:
+
+1. Declare properties of job-specific resources (initial/default values, buff durations, maximum stacks)
+2. Add convenience methods for accessing and manipulating these resources (example: [`PCTState::cycleAetherhues`](https://github.com/xivintheshell/xivintheshell/blob/3f517fa9e22fa07a829e6b2134b41db74a9826ab/src/Game/Jobs/PCT.ts#L125))
+3. Declare properties of skills (cast time, cooldown durations, potencies, etc.) and their effects on the job's resources when executed
+
+We'll discuss the specifics of how to do all this in code later in the document.
+
+(TODO: add a simple diagram)
 
 # Implementing a New Job
 
@@ -58,14 +69,94 @@ _`ResourceType`_: Add any job gauge elements, buffs/debuffs, and cooldowns to th
 ### Describing Buffs and Resources
 Create a file under `src/Game/Jobs/` with your job's tri-code (like [`src/Game/Jobs/PCT.ts`](https://github.com/xivintheshell/xivintheshell/blob/main/src/Game/Jobs/PCT.ts)) to get started.
 
+We'll be making use of the `makeResource` function here:
+
+```ts
+function makeResource(
+    job: ShellJob,          // The job you're writing
+    rsc: ResourceType,      // The ResourceType enum member you declared in the last step
+    maxValue: number,       // The maximum value of the resource at level cap
+    params: {
+        default?: number,   // The amount of the resource at the start of a fight (defaults to 0)
+        timeout?: number,   // The number of seconds it takes for the resource to expire after being applied (no expiration by default)
+    },
+)
+```
+
+Any resources declared via this function will automatically be initalized to `GameState.resources`. We strongly recommend making a helper function (like `makeBLMResource` that just calls `makeResource(ShellJob.BLM, ...)`) to avoid extra typing. You'll use this function for both job gauge elements and buffs; we'll determine how they're rendered later on.
+
+#### Gauge example: Astral Soul
+A BLM's Astral Soul gauge starts at 0 every time they enter a fire phase, gaining stacks when certain spells are cast.
+```
+makeBLMResource(ResourceType.AstralSoul, 6);
+```
+And that's it! It's really that simple. We'll deal with the logic of manipulating this gauge when we declare skills.
+
+#### Buff example: Triplecast
+Using Triplecast applies a 3-stack buff to the BLM that lasts for 15.7 seconds. Although the official tooltip claims its duration to be 15 seconds, empirical measurements consistently find its duration to be longer.
+```
+makeBLMResource(ResourceType.Triplecast, 3, {timeout: 15.7});
+```
+Once again pretty painless. Note that most in-game buffs have durations longer than that stated in the tooltip; whether or not you need to put in the effort to find the more precise value is up to you and largely depends on the buff in question.
+
+### Adding Job State
+Create a class that extends the abstract `GameState` class, like `BLMState`. The constructor is called once at the start of a simulation, and takes as argument a `GameConfig` object that describes the active timeline's level, spell speed, and other combat stats/simulation parameters. Don't forget to call `super(config)`, which initializes the object's `resources` and `cooldowns` states.
+
+Also make sure to call `this.registerRecurringEvents()` at the end of the constructor to start any timers, such as the actor tick (responsible for MP/HP regen) and DoT trackers.
+
+#### Timer-based events
+If you need to define any custom timer-based repeating events (including DoT effects), define `registerRecurringEvents` yourself, again making sure to call the superclass method within.
+
+The logic for specifying DoTs is a little messy and may change in the near future; for now, just copy BLM's [`recurringThunderTick`](https://github.com/xivintheshell/xivintheshell/blob/3f517fa9e22fa07a829e6b2134b41db74a9826ab/src/Game/Jobs/BLM.ts#L87) function and change the names of variables a little.
+
+For other recurring events, like a gauge that fills on a timer, define a function that calls `this.resources.addResourceEvent`, and set the `fnOnRsc` callback to recursively call this function. You can more or less follow the structure of BLM's `recurringPolyglotGain` function, which gains a stack of `Polyglot` every thirty seconds:
+```ts
+let recurringPolyglotGain = (rsc: Resource) => {
+    if (this.hasEnochian()) {
+        if (rsc.availableAmount() === rsc.maxValue) {
+            controller.reportWarning(WarningType.PolyglotOvercap);
+        }
+        rsc.gain(1);
+    }
+    this.resources.addResourceEvent({
+        rscType: ResourceType.Polyglot,
+        name: "gain polyglot if currently has enochian",
+        delay: 30,
+        fnOnRsc: recurringPolyglotGain
+    });
+};
+recurringPolyglotGain(this.resources.get(ResourceType.Polyglot));
+```
+
+#### Accessing gauges and timer durations
+To access the current amount of a particular job gauge associated with `resource`, call `this.resources.get(resource).availableAmount()`. To get the duration remaining on a buff, use `this.resources.timeTillReady(resource)`.
+
+We very very strongly recommend that you create helper functions on your job state class to describe common behavior. These can be both very simple, like [`PCTState::getHammerStacks`](https://github.com/xivintheshell/xivintheshell/blob/3f517fa9e22fa07a829e6b2134b41db74a9826ab/src/Game/Jobs/PCT.ts#L113), which determines the amount of stacks remaining on the "Hammer Time" buff, or more complex, like [`PCTState::doFiller`](https://github.com/xivintheshell/xivintheshell/blob/3f517fa9e22fa07a829e6b2134b41db74a9826ab/src/Game/Jobs/PCT.ts#L117), which determines buff consumption and gauge generation for PCT's filler spells.
+
+Here are a few pre-defined `GameState` helper functions you may find useful:
+
+```ts
+function hasResourceAvailable(rscType: ResourceType, atLeast?: number): boolean
+```
+Checks if `rscType` has at least `atLeast ?? 1` stacks available.
 
 
-### Adding Job Gauge and State
+```ts
+function enqueueResourceDrop(rscType: ResourceType, delay?: number, toConsume?: number)
+```
+Starts a timer that will consume `toConsume` (or all available if unspecified) stacks of `rscType` after `delay` seconds. If `delay` is unspecified, then the method will try to determine the timeout from its `makeResource` declaration.
+
+```ts
+function tryConsumeResource(rscType: ResourceType, removeTimerIfEmpty=true)
+```
+Attempts to consume a single stack of the resource, clearing its drop timer if the resource reaches 0 stacks.
 
 ## 3. Adding Skills
-_Tip_: When adding a new job, don't try to add everything at once--start with one or two very simple skills (like a combo GCD or party buff), then skip ahead to steps 4+5 to make sure everything is in working order.
+_Tip_: When adding a new job, don't try to add everything at once--start by picking one or two very simple skills (like a combo GCD or party buff), figure out what buffs/resources it manipulates, and then skip ahead to steps 4+5 to make sure everything is in working order.
 
 ### Role Actions
+
+### Hotbar Display Properties
 
 ## 4. Adding Display Logic
 ## 5. Gluing it All Together
@@ -75,8 +166,12 @@ _Tip_: When adding a new job, don't try to add everything at once--start with on
 # Non-Code Stuff
 
 # Miscellaneous
-## Excluding your own job's buffs from the marker menu
-## Raising xivanalysis-style warnings
+## Implementing additional job features
+### Level syncing and traits
+### Adding on-hit effects
+### Excluding your own job's buffs from the marker menu
+### Raising xivanalysis-style warnings
+### Supporting resource overrides
 ## Help! I named a skill wrong and I need to fix it without breaking timelines!
 ## Exporting to Amarantine's Combat Simulator
 
