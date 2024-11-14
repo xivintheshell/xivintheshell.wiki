@@ -321,14 +321,12 @@ class RDMState extends GameState {
             counters = [0, 0, 0];
         } else if (skill === SkillName.Verholy || skill === SkillName.Verflare) {
             counters = [0, 1, 0];
-            manaStacks.consume(3);
         } else if (skill === SkillName.Scorch) {
             counters = [0, 2, 0];
         } else if (skill === SkillName.Resolution) {
             counters = [0, 0, 0];
         } else if (skill === SkillName.EnchantedMoulinet) {
             counters = [0, 0, 1];
-            manaStacks.gain(1);
         } else if (skill === SkillName.EnchantedMoulinet2) {
             // no need to check aoe combo status (was already validated before skill usage)
             counters = [0, 0, 2];
