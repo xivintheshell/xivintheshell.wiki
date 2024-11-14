@@ -43,39 +43,48 @@ We'll discuss the specifics of how to do all this in code later in the document.
 
 # Implementing a New Job
 
+This section breaks down the steps for implementing a new job. We recommend that you don't try to follow the steps for every skill/interaction in your job at once, and instead pick a few simpler skills/resources and try to implement the end-to-end logic for it first, then come back and re-read the relevant sections when you turn to implementing more complex features.
+
+## 0. Adding a New ShellJob
+Open `src/Controller/Common.ts` and find the `ShellJob` enum. Add your job there, and also add it to the `ALL_JOBS` list in the position that it would appear in the job guide.
+
 ## 1. Downloading Assets
 Assets for skill and buff icons are pulled from [xivapi](https://xivapi.com/docs/Icons). We choose to download them and serve them ourselves because the images are fairly small, and we have a sizable userbase in China that may be impacted by the Great Firewall if we serve assets from another domain ([discord discussion](https://discord.com/channels/277897135515762698/1255782490862387360/1276735130748063764)).
 
-You will need to manually comb the icon sets to find and download the appropriate icons (either `curl`ing the link or right-click + save from a browser suffices). At the time of writing (patch 7.05), skill icons are in sets [002000](https://xivapi.com/docs/Icons?set=icons002000) and [003000](https://xivapi.com/docs/Icons?set=icons003000); and buff icons in [010000](https://xivapi.com/docs/Icons?set=icons010000), [012000](https://xivapi.com/docs/Icons?set=icons012000), and [013000](https://xivapi.com/docs/Icons?set=icons013000).
+You will need to manually comb the icon sets to identify the appropriate icons for your job. At the time of writing (patch 7.05), skill icons are in sets [002000](https://xivapi.com/docs/Icons?set=icons002000) and [003000](https://xivapi.com/docs/Icons?set=icons003000); and buff icons in [010000](https://xivapi.com/docs/Icons?set=icons010000), [012000](https://xivapi.com/docs/Icons?set=icons012000), and [013000](https://xivapi.com/docs/Icons?set=icons013000).
 
 Stacking buffs are somewhere between [017000](https://xivapi.com/docs/Icons?set=icons017000), [018000](https://xivapi.com/docs/Icons?set=icons018000), [019000](https://xivapi.com/docs/Icons?set=icons019000), and [200000](https://xivapi.com/docs/Icons?set=icons200000). You may need to look pretty hard to find the desired ones.
 
+You can download images manually (either via `curl`/`wget` or by right-click + download from your browser), but you'll have to write a fair amount of boilerplate to make these assets accessible to code. Instead, you should modify `scripts/download_xivapi_icons.sh` script to automatically download and organize them.
+
 #### Skill Icons
-Create a folder under `src/Components/Asset/Skills/` with the abbreviation of your job, like [`src/Components/Asset/Skills/PCT`](https://github.com/xivintheshell/xivintheshell/tree/main/src/Components/Asset/Skills/PCT). Move your downloaded `.png` files here, and rename each with the name of the skill as it appears in game (including spaces and punctuation). **If the skill has a colon (`:`) in it, omit the colon character from the name**, since some file systems don't like it. For example, `Tengetsu's Foresight.png` is an acceptable name, but `Hissatsu: Senei.png` should be named `Hissatsu Senei.png` instead.
+**If you used `download_xivapi_icons.sh`, this portion was already done automatically for you.** If you did not, then create a folder under `src/Components/Asset/Skills/` with the abbreviation of your job, like [`src/Components/Asset/Skills/PCT`](https://github.com/xivintheshell/xivintheshell/tree/main/src/Components/Asset/Skills/PCT). Move your downloaded `.png` files here, and rename each with the name of the skill as it appears in game (including spaces and punctuation). **If the skill has a colon (`:`) in it, omit the colon character from the name**, since some file systems don't like it. For example, `Tengetsu's Foresight.png` is an acceptable name, but `Hissatsu: Senei.png` should be named `Hissatsu Senei.png` instead.
 
 These assets will be semi-automatically mapped to the corresponding skill later on.
 
 #### Buff Icons
-Create a folder under `src/Components/Asset/Buffs/` with the abbreviation of your job, like [`src/Components/Asset/Buffs/PCT`](https://github.com/xivintheshell/xivintheshell/tree/main/src/Components/Asset/Buffs/PCT). As with skills, move your downloaded `*.png` files here, and rename them according to their in-game names.
-
-**If a buff has multiple stacks to it:** xivapi will contain separate images for every possible number of stacks. Rename the 1-stack image to the name of the buff (e.g. `Triplecast.png`), and append the number of stacks to the end of the name for higher numbers (`Triplecast2.png` and `Triplecast3.png`); these will be semi-automatically recognized by the codebase.
+**If you used `download_xivapi_icons.sh`, this portion was already done automatically for you.** If you did not, then create a folder under `src/Components/Asset/Buffs/` with the abbreviation of your job, like [`src/Components/Asset/Buffs/PCT`](https://github.com/xivintheshell/xivintheshell/tree/main/src/Components/Asset/Buffs/PCT). As with skills, move your downloaded `*.png` files here, and rename them according to their in-game names. If a buff has multiple stacks to it, xivapi will contain separate images for every possible number of stacks. Rename the 1-stack image to the name of the buff (e.g. `Triplecast.png`), and append the number of stacks to the end of the name for higher numbers (`Triplecast2.png` and `Triplecast3.png`); these will be semi-automatically recognized by the codebase.
 
 ## 2. Declaring Job Logic
 `src/Game/` is the folder where all the game-related magic happens. Let's take a look inside.
 
-Before you write any substantive code, you will first be declaring a metric ton of constants. Well, not "metric" since Eorzea uses yalms and onzes and whatever, but you get the point.
+Before you write any substantive code, you will first be declaring a metric ton of constants in `src/Game/Common.ts` and `src/Game/Jobs/`. Well, not "metric" since Eorzea uses yalms and onzes and whatever, but you get the point.
 
-[`src/Game/Common.ts`](https://github.com/xivintheshell/xivintheshell/blob/main/src/Game/Common.ts) is home to a litany of constant declarations. The ones we're interested in are `SkillName`, `BuffType`, and `ResourceType`. Members of these enums are essentially used as type-checked lookup keys; we'll be declaring actual information (like skill effects and buff durations) later on.
+[`src/Game/Common.ts`](https://github.com/xivintheshell/xivintheshell/blob/main/src/Game/Common.ts) is home to a litany of constant declarations. The ones we're interested in are `SkillName`, `BuffType`, and `ResourceType`. Members of these enums are essentially used as type-checked lookup keys; we'll be declaring actual information (like skill effects and buff durations) later on. The delcarations for all these enums are split across the `Game/Constants` folder for readability, but you should add your declarations to these const objects so they can be accessed throughout the codebase.
 
 _`SkillName`_: Add skills with their in-game names here, ensuring that these match the asset paths you declared in `src/Components/Asset/Skills`. `Tincture` and `Sprint` are already added, and some role actions may also already be present if another job in the same role was already implemented.
 
-_`BuffType`_: If you have any buffs that you want to have highlighted in the timeline display, then add a member to `BuffType` with the appropriate name. Party-wide raid buffs are already added here. For example, BLM has `Ley Lines` and `Tincture` present, so spells snapshotted under those buffs will have colored underlines, and mousing over a skill will show that those buffs are active:
+_`BuffType`_: If you have any buffs that you want to have highlighted in the timeline display, then add a member to your class's `BuffType` with the appropriate name. Party-wide raid buffs are already added here. For example, BLM has `Ley Lines` and `Tincture` present, so spells snapshotted under those buffs will have colored underlines, and mousing over a skill will show that those buffs are active:
 
 > ![image](https://github.com/user-attachments/assets/56e9a11f-ef93-4b9a-a274-46d20493a469)
 
-_`ResourceType`_: Add any job gauge elements, buffs/debuffs, and cooldowns to the `ResourceType` enum (including any that were already added to `BuffType`). This includes any items that you want displayed on the buff bar and job gauge, as well as any secret internal state that you want for other nefarious ends. Also add a member named `cd_CooldownName` for any ability recasts/cooldowns other than the GCD.
+_`ResourceType`_: Add any job gauge elements, buffs/debuffs, and cooldowns to the `ResourceType` enum for your job (including repeating any that were already added to `BuffType`). This includes any items that you want displayed on the buff bar and job gauge, as well as any secret internal state that you want for other nefarious ends.
 
-### Describing Buffs and Resources
+_`CooldownType`_: Add cooldown timers for any ability recasts (except the GCD) to the `CooldownType` enum for your job, following the convention of `cd_CooldownName`. These are treated internally as a special `ResourceType`, so make sure their names do not overlap with those of any resources.
+
+To summarize: Declare the enums for your job within the appropriate file in `src/Game/Constants` (like `BLMSkillName`, `BLMResourceType`, and `BLMCooldownType`), then add them to the merged enum and type declarations in `src/Game/Common.ts` (`SkillName`, `ResourceType`, and `CooldownType`). Declare any buffs you want to highlight on the timeline display in the `BuffType` enum in `src/Game/Common.ts`.
+
+### Describing Properties for Buffs and Resources
 Create a file under `src/Game/Jobs/` with your job's tri-code (like [`src/Game/Jobs/PCT.ts`](https://github.com/xivintheshell/xivintheshell/blob/main/src/Game/Jobs/PCT.ts)) to get started.
 
 We'll be making use of the `makeResource` function here:
@@ -92,7 +101,7 @@ function makeResource(
 )
 ```
 
-Any resources declared via this function will automatically be initalized to `GameState.resources`. We strongly recommend making a helper function (like `makeBLMResource` that just calls `makeResource(ShellJob.BLM, ...)`) to avoid extra typing. You'll use this function for both job gauge elements and buffs; we'll determine how they're rendered later on.
+Any resources declared via this function will automatically be initalized to `GameState.resources`. We strongly recommend making a helper function (like `makeBLMResource` that just calls `makeResource(ShellJob.BLM, ...)`) to avoid extra typing. You'll use this function for job gauge elements, buffs, and combo trackers alike; we'll determine how they're displayed to users later on.
 
 ***
 
@@ -111,6 +120,19 @@ Using Triplecast applies a 3-stack buff to the BLM that lasts for 15.7 seconds. 
 makeBLMResource(ResourceType.Triplecast, 3, {timeout: 15.7});
 ```
 Once again pretty painless. Note that most in-game buffs have durations longer than that stated in the tooltip; whether or not you need to put in the effort to find the more precise value is up to you and largely depends on the buff in question.
+
+***
+
+#### Combo example: RDM's Melee Combos
+RDM has three combo trees: the melee combo (Riposte -> Zwerchhau -> Redoublement and their enchanted variants), the finisher combo (Verholy/Verflare -> Scorch -> Resolution), and the AoE combo (Moulinets). We declare three distinct resources to track progress through each combo.
+
+```
+makeRDMResource(ResourceType.RDMMeleeCounter, 2, {timeout: 30});
+makeRDMResource(ResourceType.RDMFinisherCounter, 2, {timeout: 30});
+makeRDMResource(ResourceType.RDMAoECounter, 2, {timeout: 30});
+```
+
+Note that combos are treated the same as any other resource with a timeout. Though RDM's combo actions all break each other, the generic nature of this implementation helps facilitate job-specific behaviors like having multiple active combo trees, and adding on-hit effects that only occur when combo'd--we will discuss how to implement these later on.
 
 ***
 
@@ -162,14 +184,21 @@ Checks if `rscType` has at least `atLeast ?? 1` stacks available.
 ```ts
 function enqueueResourceDrop(rscType: ResourceType, delay?: number, toConsume?: number)
 ```
-Starts a timer that will consume `toConsume` (or all available if unspecified) stacks of `rscType` after `delay` seconds. If `delay` is unspecified, then the method will try to determine the timeout from its `makeResource` declaration.
+Starts a timer that will consume `toConsume` (or all available if unspecified) stacks of `rscType` after `delay` seconds, automatically canceling any existing timers on the resource. If `delay` is unspecified, then the method will try to determine the timeout from its `makeResource` declaration.
 
 ***
 
 ```ts
-function tryConsumeResource(rscType: ResourceType, removeTimerIfEmpty=true)
+function tryConsumeResource(rscType: ResourceType, consumeAll: boolean = false)
 ```
-Attempts to consume a single stack of the resource, canceling its drop timer if the resource reaches 0 stacks.
+Attempts to consume a single stack of the resource, canceling its drop timer if the resource reaches 0 stacks. When `consumeAll` is set, this will instead try to consume all remaining stacks.
+
+***
+
+```ts
+function setComboState(rscType: ResourceType, newValue: number)
+```
+Attempts to set a resource representing a combo counter to the specified value, and resets its timer to 30 seconds. If `newValue` is 0, existing timers are canceled and no new timer is set.
 
 ***
 
@@ -229,16 +258,16 @@ Here's a breakdown of the parameters:
     - `startOnHotbar`: Whether or not a skill should start on the hotbar (defaults to true). Set this to false if the skill is only displayed as a replacement of another skill's hotbar slot, like Paradox on BLM or Aero in Green/Water in Blue on PCT.
     - `highlightIf`: Determines if a skill should be highlighted (yellow dashed border) on the hotbar in the current game state.
 - Skill game data and properties:
-    - `aspect`: The aspect (Fire, Ice, Thunder, etc.) of the damage this skill applies. Pretty much only relevant for BLM.
-    - `castTime`: The cast time of the ability, either a static number or a function of the current game state. If the ability in question scales off sps/sks, or can be affected by a haste buff, the value/function should explicitly reflect this. Defaults to 0 (instant cast).
-    - `recastTime`: The GCD recast time of the ability, also either a static number or function. Defaults to 2.5 (not scaled to sps/sks).
+    - `aspect`: The aspect (Fire, Ice, Thunder, Physical, etc.) of the damage this skill applies. Pretty much only relevant for BLM.
+    - `castTime`: The cast time of the ability, either a static number or a function of the current game state. This value is not automatically scaled to sps/sks or haste buffs: if the ability's recast is affected by sks/sps/haste, the value/function that is passed in must explicitly reflect this. Defaults to 0 (instant cast).
+    - `recastTime`: The GCD recast time of the ability, also either a static number or function. Defaults to 2.5 (not scaled to sps/sks). Defaults to 2.5.
     - `manaCost`: The MP cost of the ability, again either a number or function of the game state. Defaults to 0.
-    - `potency`: The base, tooltip potency value of the ability. You should almost always specify this as a scalar and encode any self-buffs via `jobPotencyModifiers`, but you may specify a function of the state instead as a backdoor. If the ability's potency is affected by level sync traits, then you can pass an array of traits + the potency of the skill when that trait is active; feel free to ignore this aspect if you're just starting out. Defaults to 0.
+    - `potency`: The base, tooltip potency value of the ability. You should almost always specify this as a scalar and encode any self-buffs via `jobPotencyModifiers`, but you may specify a function of the state instead as a backdoor. If the ability's potency is affected by level sync traits, then you can pass an array of traits + the potency of the skill when that trait is active; feel free to ignore this field if you're just starting out. Defaults to 0.
     - `jobPotencyModifiers`: Called when the spell snapshots to determines any self-buffs that should be applied to the damage. Tinctures and party buffs are automatically captured outside of this function.
     - `applicationDelay`: The time (in seconds) between the spell's snapshot and when damage actually applies to the boss. Most values can be found in [this spreadsheet](https://docs.google.com/spreadsheets/d/1Emevsz5_oJdmkXy23hZQUXimirZQaoo5BejSzL3hZ9I/edit?gid=1868377879#gid=1868377879). Defaults to 0
     - `validateAttempt`: A predicate that determines whether or not the skill can be used in the current state.
     - `isInstantFn`: A predicate that checks whether this ability is instant cast. Defaults to always return true.
-- Side effects:
+- Additional skill side effects:
     - `onConfirm`: A function that takes the job state at the skill's snapshot (slidecast) window, and modifies the state in-place. Most resource consumption/generation should be performed here.
     - `onApplication`: A function that takes the job state at the skill's damage application time, and modifies the state in-place. If you have an effect that takes place on damage application, but needs to know the state during the skill's snapshot, then you should instead modify `onConfirm` to add a call to `state.addEvent` with the application delay.
 
@@ -248,8 +277,189 @@ As with resource declarations, it is highly recommended that you make a helper f
 
 Be sure to make liberal use of the helper functions mentioned above in "Accessing gauge and job durations;" your life will be a lot easier for it.
 
+_Tip_: Functions like `jobPotencyModifiers` and `validateAttempt` are always called before a skill's side effects (`onConfirm`/`onApplication`) are performed, and may possibly be called multiple times. As such, they MUST not mutate the input state.
+
+### Should I put speical logic in my `makeGCD_JOB` function, or in each skill's declaration?
+
+Suppose you want to encode some common behavior for a job that has certain edge cases, such as spending Swiftcast to make a spell instant, but ensuring it's not consumed for spells that are inherently instant-cast. You can approach this in one of two ways:
+1. Expose `isInstantFn` in your job's `makeGCD_JOB` function, and force each relevant GCD declaration to check `state.hasResource(ResourceType.Swiftcast)` and consume the Swiftcast buff on confirmation, or
+2. Define `isInstantFn` entirely within `makeGCD_JOB`'s body, and add an if/else tree that checks the `SkillName` and relevant resources.
+
+All three implemented casters (BLM, RDM, PCT) pick the second option because it requires less code to be written; the behavior of BLM's Triplecast and RDM's Dualcast are also declared entirely within their respective `makeGCD_JOB` functions. Take this excerpt from `makeSpell_RDM`, which handles several pieces of logic on spell confirmation:
+
+```ts
+const onConfirm: EffectFn<RDMState> = combineEffects(
+    (state) => state.processManafic(),
+    // onConfirm must be checked before acceleration is consume
+    // to make sure procs are properly gained
+    params.onConfirm ?? NO_EFFECT,
+    (state) => state.processDualcastAndInstants(name),
+    (state) => state.processComboStatus(name),
+);
+```
+
+The `combineEffects` helper function causes all the listed transition functions to be performed in sequence.
+1. We check whether the GCD should consume any stacks of Manafication (a stacking buff that is reduced every time a GCD is performed),
+2. We perform any skill-specific side effects,
+3. We check whether the spell consumed Acceleration/Swiftcast/Dualcast, and if it should in turn generate a Dualcast proc
+4. We check whether to progress any combo counters if this spell was a melee combo finisher.
+
+**Note that the effects are applied in order--these functions can, will, and should mutate state, so you should be very careful with ordering if you need to check buffs or resources within logic.**
+
+The tradeoff with this approach is that the logic becomes a little harder to read; if you (or somebody else) need to figure out where the Swift/Triple/Dualcast buffs are being consumed, you need to check both the individual skill declaration as well as the common helper function. Whether the gain of brevity is worth the loss of legibility is for you to decide.
+
+### Example: Adding Combos
+
+As mentioned earlier, combo logic is not explicitly encoded inside the skill constructors. Instead, combo counters are treated as generic resources with 30-second timers.
+
+Combo actions usually have increased potency if performed as a combo. This can be effectively captured within your job's `makeGCD_JOB` helper function by adding an extra parameter, like this example for implementing RDM's melee combo (abridged for readability):
+
+```ts
+class RDMState extends GameState {
+    // ... rest of class omitted
+    processComboStatus(skill: SkillName) {
+        const meleeComboCounter = this.resources.get(ResourceType.RDMMeleeCounter).availableAmount();
+        // 3-element array of melee, finisher, aoe
+        let counters: number[];
+        if (skill === SkillName.EnchantedRiposte) {
+            counters = [1, 0, 0];
+        } else if (skill === SkillName.EnchantedZwerchhau) {
+            // If the skill was not combo'd, then keep the combo counter at 0
+            counters = [meleeComboCounter === 1 ? 2: 0, 0, 0];
+        } else if (skill === SkillName.EnchantedRedoublement) {
+            counters = [0, 0, 0];
+        } else if (skill === SkillName.Verholy || skill === SkillName.Verflare) {
+            counters = [0, 1, 0];
+            manaStacks.consume(3);
+        } else if (skill === SkillName.Scorch) {
+            counters = [0, 2, 0];
+        } else if (skill === SkillName.Resolution) {
+            counters = [0, 0, 0];
+        } else if (skill === SkillName.EnchantedMoulinet) {
+            counters = [0, 0, 1];
+            manaStacks.gain(1);
+        } else if (skill === SkillName.EnchantedMoulinet2) {
+            // no need to check aoe combo status (was already validated before skill usage)
+            counters = [0, 0, 2];
+        } else if (skill === SkillName.EnchantedMoulinet3) {
+            counters = [0, 0, 0];
+        } else {
+            counters = [0, 0, 0]
+        }
+        this.setComboState(ResourceType.RDMMeleeCounter, counters[0]);
+        this.setComboState(ResourceType.RDMFinisherCounter, counters[1]);
+        this.setComboState(ResourceType.RDMAoECounter, counters[2]);
+    }
+    // ... rest of class omitted
+}
+
+const makeMeleeGCD = (name: SkillName, unlockLevel: number, params: {
+    potency: number | Array<[TraitName, number]>,
+    combo?: {
+        potency: number | Array<[TraitName, number]>,
+        resource: ResourceType,
+        resourceValue: number,
+    },
+    ... // etc.
+}): Weaponskill<RDMState> => {
+    // Un-enchanted melee hits are not magic damage
+    const isPhysical = !name.toString().startsWith("Enchanted");
+    const onConfirm: EffectFn<RDMState> = combineEffects(
+        (state) => state.processManafic(),
+        params.onConfirm ?? NO_EFFECT,
+        (state) => state.processComboStatus(name),
+    );
+    return makeWeaponskill(ShellJob.RDM, name, unlockLevel, {
+        ...params,
+        aspect: isPhysical ? Aspect.Physical : undefined,
+        onConfirm: onConfirm,
+        jobPotencyModifiers: (state) => {
+            const mods: PotencyModifier[] = [];
+            if (params.combo && state.resources.get(params.combo.resource).availableAmount() === params.combo.resourceValue) {
+                mods.push(makeComboModifier(getBasePotency(state, params.combo.potency) - getBasePotency(state, params.potency)));
+            }
+            if (!isPhysical) {
+                if (state.hasResourceAvailable(ResourceType.Embolden)) {
+                    mods.push(Modifiers.EmboldenMagic);
+                }
+                if (state.hasResourceAvailable(ResourceType.Manafication)) {
+                    mods.push(Modifiers.Manafication);
+                }
+            }
+            return mods;
+        },
+    });
+}
+```
+
+The `jobPotencyModifiers` checks that the initial combo state matches the proscribed `resourceValue`, and upgrades the potency of the attack if so. The `getBasePotency` helper function determines the actual potency at that level when given a scalar or array of trait-potency pairs as argument. The `makeComboModifier` function then creates an additive potency modifier (always applied before any multiplicative buffs) that displays in the damage table.
+
+![image](https://github.com/user-attachments/assets/16e28040-4f37-4443-9ec8-494e42fdebc0)
+
+Meanwhile, the `processComboStatus` function defines the mutually exclusive nature of RDM combos: RDM has three combo lines (single-target melee, combo finisher, and AoE) and performing any action in one combo set always resets the counters of the others to 0. Other jobs that can have multiple active combos can handle this differently.
+
+To encode any effects that occur from a combo'd action, you can check the value of the appropriate combo counter in the skill's `onConfirm`. RDM has no such effects, but if it did, they would have to be applied before `processComboStatus` is called to ensure the state of the combo counters is checked before they're advanced.
+
 ## 4. Adding Display Logic
+### Colors
+`src/Components/ColorTheme.tsx` contains hex strings declaring colors for various UI elements throughout the site, including job-specific resources. Declare a new type for your job (like `RDMResourceColors`), add a new member to `JobAccentColors`, and add a new field for your job to the `ThemeColors` type.
+
+XIV in the Shell supports both a light and a dark mode, so you will need to pick colors for each. Modify the objects returned by `getCurrentThemeColors` with the fields you just added. To start out, consider copying existing colors from other job resources.
+
+When finalizing color choices, try to pick colors that resemble the corresponding gauge in-game. Also look at the color in both dark and light modes to ensure they contrast well, and do not become confused with other display elements.
+
+### Buffs, Debuffs, and Job Gauge
+Create a file under `src/Components/Jobs` with your job's tri-code, like `src/Components/Jobs/RDM.tsx`. This file will determine which buff/debuff icon assets to import, and how your job's gauge and resources are displayed.
+
+At the top of the file, declare a list of `ResourceType` buffs/debuffs for which you need icon images, and call `registerBuffIcon` on each member. If a buff's image has more than 1 stack, append the number as a string to the relevant `ResourceType`.
+
+Now, for the meat and bones: declare a class `JOBStatusPropsGenerator extends StatusPropsGenerator<JOBState>`. This will be responsible for determining how buffs, debuffs, and the job gauge is displayed. This class requires you to implement three functions: `getEnemyBuffViewProps`, `getSelfBuffViewProps`, and `getResourceViewProps`; each function returns an array of objects that determine how to render the resources of `this.state`. Let's look in more detail at the types returned by these functions:
+
+- `BuffProp[]`: For the specified `ResourceType`, displays the number of current stacks and time remaining. If the buff is indefinite and does not expire on a timer, leave `timeRemaining` undefined. Use `this.state.resources.get(rscType).availableAmount()` to determine remaining stacks, and `this.state.resources.timeTillReady(rscType)` to determine remaining duration.
+- `ResourceDisplayProps[]`: Displays job gauge elements. XIV in the Shell provides a few pre-defined types of gauges:
+    - `ResourceBarProps`: A continuous-appearing bar that fills from left to right.
+    - `ResourceCounterProps`: A counter that fills in a circle for each available stack of a resource, with empty circles representing remaining stacks to be gained.
+    - `ResourceTextProps`: A simple text display. Avoid this when possible, as it will require additional localization work.
+
+_Tip_: Don't forget to add the buffs for general actions (notably Sprint, Tincture, and buffs from role actions)--these are not added automatically for you.
+
 ## 5. Gluing it All Together
+Now, to make all your hard work actually show up. Open `src/Controller/Controller.ts` and import your `JOBState` and `JOBStatusPropsGenerator` classes at the top of the file.
+
+Modify the `newGameState` function to return the appropriate state when `config.job` is set to your job.
+
+Modify the `propsGenerator` variable in `updateStatusDisplay` to return your `StatusPropsGenerator` class when `game.job` is set to your job.
+
+If all went well, everything should work, congrats! If things did not go well, things won't work! If you encounter an error you can't track down, feel free to ask in our support channel in the Balance (TODO: link).
+
+## 6. I Hope You Have More Glue
+
+XIV in the Shell is an evolving codebase, and while most skill/resource declarations are, for lack of a better word, very declarative, some features still require digging into some darker corners of the codebase. This section covers some of these loose ends not yet tied up, as of writing (early 7.1)--either they're too complicated to easily refactor, or used too infrequently to justify the effort. If you have suggestions on how to implement these, feel free to raise them or make a PR.
+
+### DoTs
+
+Just copy whatever BLM does in `registerRecurringThunderTick` and the skill declarations for `HighThunder`/`Thunder3`. Hopefully it gets easier to do in the future. 
+
+The `thunderTable` is responsible for rendering dot clip and damage information, and can be found within `DamageStatistics.ts` and `DamageStatistics.tsx`. Again, do a search for `HighThunder` and just add your dot's buff to the logic there.
+
+If SAM in the Shell gets merged, then this section will hopefully get updated.
+
+### Animation Locks
+Animation lock is controlled by `src/Game/GameConfig.ts::GameConfig::getSkillAnimationLock`.
+
+The animation lock duration for most actions is configurable by users, and by default is set to 0.7s.
+
+Gap closers have an animation lock of 0.8s, and need to be hard-coded as such in `getSkillAnimationLock`. Any other custom animation locks (looking at you, DRG) should also be added here.
+
+Certain abilities, like the buttons that represent PCT's personal/raidwide shield popping, should not have an animation lock associated with them; these are hard-coded to have a lock of 0.01s.
+
+### The Damage Table
+### Buffs in the Timeline
+
+## 7. Summary of Files Changed
+At the end of it all, a PR for a fully-supported job (including level sync, which we haven't really covered in this section) should roughly touch the following files:
+
+(TODO)
 
 # Testing
 
@@ -266,19 +476,25 @@ FFXIV in the Shell does its best to faithfully replicate the combat system of FF
 
 You don't have to answer all of these questions right away: start things simple, and make fixes and changes iteratively. It's OK to not know everything at first (after all, that's what user bug reports are for), but you should be ready to test and verify edge case interactions.
 
-If you ever have questions about game mechanics, try asking around in the FFXIV in the Shell dev channel, your job's channel in The Balance, or in [#battle_system_discussion](https://discord.com/channels/277897135515762698/1199477934075953242) (requires the "Battle System" role).
+If you ever have questions about game mechanics, try asking around in the FFXIV in the Shell dev channel, your job's channel in The Balance, or in [#battle_system_discussion](https://discord.com/channels/277897135515762698/1199477934075953242) (requires the "Battle System" role). Also see the "Resources" page on our wiki for other helpful documents and projects.
 
 # Miscellaneous
 ## Implementing additional job features
 ### Level syncing and traits
 ### Adding on-hit effects
+### Abilities that require being in combat
+### Help! I named a skill wrong and I need to fix it without breaking existing timelines!
+## Display customization
+### Localization
+### Dynamically changing the favicon
 ### Excluding your own job's buffs from the marker menu
 ### Preventing buffs from being clicked off
 ### Adding buff highlights to the timeline display
+### Preventing the active job's buffs from being added as a timeline marker
+## Other XIV in the Shell features
 ### Raising xivanalysis-style warnings
 ### Supporting resource overrides
-## Help! I named a skill wrong and I need to fix it without breaking timelines!
-## Exporting to Amarantine's Combat Simulator
+### Exporting to Amarantine's Combat Simulator
 
 # Unimplemented Game Features
 The following game features are not currently supported by FFXIV in the Shell.
@@ -289,10 +505,27 @@ The following game features are not currently supported by FFXIV in the Shell.
 <th>Implementation Difficulty</th>
 </tr></thead>
 <tbody>
-<tr><td>Positionals and melee combo GCDs</td> <td>Coming soon (TM)</td></tr>
-<tr><td>Weaponskills with recast (not changing the GCD length), like MCH Drill and RPR Soul Scythe</td> <td>Should be simple (just need to add an extra field to skills)</td></tr>
-<tr><td>Pet potencies</td> <td>Requires rewriting math, and some pets (like Living Shadow) use different racial bonuses and stuff</td></tr>
-<tr><td>"Channeled" moves like NIN's TCJ</td> <td>Probably not too hard</td></tr>
-<tr><td>Auto-attacks</td> <td>Requires figuring out a fair bit of math, and adding the ability to specify engage/disengage times</td></tr>
+<tr><td>Auto-crits/auto-DHs</td><td>XIV in the Shell supports calculations for auto-CDH skills, but not skills that only auto-crit or auto-DH. The formulas are slightly different, and we'd just need to tweak our math functions a bit to account for them.</td></tr>
+<tr><td>Positionals</td> <td>Coming soon (TM)</td></tr>
+<tr><td>Weaponskills with recast (not changing the GCD length), like MCH Drill and RPR Soul Scythe</td> <td>Should be simple (just need to add an extra field to skills).</td></tr>
+<tr><td>Pet potencies</td> <td>Requires rewriting math, and some pets (like Living Shadow) use different racial bonuses and stuff.</td></tr>
+<tr><td>"Channeled" moves like NIN's TCJ</td> <td>Probably not too hard.</td></tr>
+<tr><td>Auto-attacks</td> <td>Requires figuring out a fair bit of math, and adding the ability to specify engage/disengage times.</td></tr>
 </tbody>
 </table>
+
+## Evaluation of Unimplemented Jobs
+My (shanzhe's) quick, vibes-based evaluation of how hard it would be to implement other jobs in the Shell. I have all jobs at level cap but I really only play casters, tanks, and healers, so take these with a grain of salt.
+- All tanks: pretty straightforward, especially if we don't care about PLD's oath gauge
+- All healers: easy
+- DRG: easy
+- MNK: easy, except for chakra generation under brotherhood (could just assume nothing is generated by party members, or add an RNG to simulate it)
+- SAM: mostly done, except Meditate, by one of my friends (not sure how much he intends to work on it before FRU though)
+- NIN: easy except for pet potency, mudras might need some special handling since we don't account for "non-spell/weaponskill abilities that roll the GCD" currently
+- VPR: easy
+- BRD: easy, though GCD haste from army's paeon might be a little weird. also dots are annoying
+- SMN: easy except for pet potencies, which i don't want to think about
+- MCH: akairyu mentioned working on this, should be easy except queen
+- DNC: similar to MNK, easy except for esprit generation
+- BLU: don't wanna think about it
+- FSH: maybe
