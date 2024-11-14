@@ -1,14 +1,5 @@
 This page (wip) walks you through the process of adding a new job to FFXIV in the Shell.
 
-TODO so I don't forget:
-- jobPotencyModifiers etc. are called before onConfirm, all functions should be stateless except onConfirm
-- two different ways to define skill effects: either in skill's onConfirm function or use `combineEffect` in your custom `makeGCD_JOB` function
-- last mile stuff (connecting buffs to the frontend, displaying buff covers + images on mouseover, removing own job's buff from party buff list, favicon change)
-- animation locks
-- evaluation of difficulty for each job
-- summarize files that should be changed at the end
-- resources for finding info (official job guide, consolegameswiki, delay sheet)
-
 # Setup
 This document assumes basic familiarity with Typescript + nodejs. Run `npm install` to pull dependencies and get started.
 
