@@ -1,5 +1,9 @@
 A collection of useful links and other community tools.
 
+Adjacent to XIV in the Shell:
+- Tischel's BLM in the Shell [Dalamud plugin](https://github.com/Tischel/BLMInTheShell)
+- Google colab [notebook](https://colab.research.google.com/github/zqsz-xiv/xivintheshell-ama-sim-notebook/blob/main/in_the_shell_with_ama_sim.ipynb) for running rotations through Amarantine's combat simulator (only tested for BLM/PCT, may need some updates)
+
 Game knowledge:
 - [Allagan Studies](https://www.akhmorning.com/allagan-studies/): stat formulas, LB generation, other stuff about game internals
 - DT application delay [spreadsheet](https://docs.google.com/spreadsheets/d/1Emevsz5_oJdmkXy23hZQUXimirZQaoo5BejSzL3hZ9I/edit?gid=1868377879)
