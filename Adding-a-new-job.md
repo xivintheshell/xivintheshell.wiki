@@ -39,6 +39,8 @@ This section breaks down the steps for implementing a new job. We recommend that
 ## 0. Adding a New ShellJob
 Open `src/Controller/Common.ts` and find the `ShellJob` enum. Add your job there, and also add it to the `ALL_JOBS` list in the position that it would appear in the job guide.
 
+You might also want to add your job to the `TESTING_JOBS` list at first, so players know it's a newly added job and can expect bugs and breaking updates. You can then remove it from `TESTING_JOBS` once it's fairly stable.
+
 ## 1. Downloading Assets
 Assets for skill and buff icons are pulled from [xivapi](https://xivapi.com/docs/Icons). We choose to download them and serve them ourselves because the images are fairly small, and we have a sizable userbase in China that may be impacted by the Great Firewall if we serve assets from another domain ([discord discussion](https://discord.com/channels/277897135515762698/1255782490862387360/1276735130748063764)).
 
