@@ -1,4 +1,4 @@
-This page (wip) walks you through the process of adding a new job to FFXIV in the Shell.
+This page walks you through the process of adding a new job to FFXIV in the Shell.
 
 # Setup
 This document assumes basic familiarity with Typescript + nodejs. Run `npm install` to pull dependencies and get started.
@@ -315,6 +315,7 @@ class RDMState extends GameState {
         // 3-element array of melee, finisher, aoe
         let counters: number[];
         if (skill === SkillName.EnchantedRiposte) {
+            // First combo tree: Riposte -> Zwerchhau -> Redoublement
             counters = [1, 0, 0];
         } else if (skill === SkillName.EnchantedZwerchhau) {
             // If the skill was not combo'd, then keep the combo counter at 0
@@ -322,12 +323,14 @@ class RDMState extends GameState {
         } else if (skill === SkillName.EnchantedRedoublement) {
             counters = [0, 0, 0];
         } else if (skill === SkillName.Verholy || skill === SkillName.Verflare) {
+            // Second combo tree: Verholy/Verflare -> Scorch -> Resolution
             counters = [0, 1, 0];
         } else if (skill === SkillName.Scorch) {
             counters = [0, 2, 0];
         } else if (skill === SkillName.Resolution) {
             counters = [0, 0, 0];
         } else if (skill === SkillName.EnchantedMoulinet) {
+            // Third combo tree: Moulinet -> Moulinet Deux -> Molinet Trois
             counters = [0, 0, 1];
         } else if (skill === SkillName.EnchantedMoulinet2) {
             // no need to check aoe combo status (was already validated before skill usage)
@@ -335,11 +338,16 @@ class RDMState extends GameState {
         } else if (skill === SkillName.EnchantedMoulinet3) {
             counters = [0, 0, 0];
         } else {
+            // Non-combo abilities should cancel all combos
             counters = [0, 0, 0]
         }
-        this.setComboState(ResourceType.RDMMeleeCounter, counters[0]);
-        this.setComboState(ResourceType.RDMFinisherCounter, counters[1]);
-        this.setComboState(ResourceType.RDMAoECounter, counters[2]);
+        if (skill === SkillName.EnchantedReprise) {
+            // Enchanted Reprise does not touch existing combo timers
+            // Otherwise, advance the newly computed combo counters
+            this.setComboState(ResourceType.RDMMeleeCounter, counters[0]);
+            this.setComboState(ResourceType.RDMFinisherCounter, counters[1]);
+            this.setComboState(ResourceType.RDMAoECounter, counters[2]);
+        }
     }
     // ... rest of class omitted
 }
@@ -428,7 +436,6 @@ If all went well, everything should work, congrats! If things did not go well, t
 XIV in the Shell is an evolving codebase, and while most skill/resource declarations are, for lack of a better word, very declarative, some features still require digging into some darker corners of the codebase. This section covers some of these loose ends not yet tied up, as of writing (early 7.1)--either they're too complicated to easily refactor, or used too infrequently to justify the effort. If you have suggestions on how to implement these, feel free to raise them or make a PR.
 
 ### DoTs
-
 Just copy whatever BLM does in `registerRecurringThunderTick` and the skill declarations for `HighThunder`/`Thunder3`. Hopefully it gets easier to do in the future. 
 
 The `thunderTable` is responsible for rendering dot clip and damage information, and can be found within `DamageStatistics.ts` and `DamageStatistics.tsx`. Again, do a search for `HighThunder` and just add your dot's buff to the logic there.
@@ -445,21 +452,102 @@ Gap closers have an animation lock of 0.8s, and need to be hard-coded as such in
 Certain abilities, like the buttons that represent PCT's personal/raidwide shield popping, should not have an animation lock associated with them; these are hard-coded to have a lock of 0.01s.
 
 ### The Damage Table
+The damage table (`src/Components/DamageStatistics.tsx` and `src/Controller/DamageStatistics.ts`) displays a list of skill applications, their potencies, and any associated damage modifiers. Rendering logic for the displayed modifiers must explicitly be added to `buffName` (which controls the text that displays when hovering the potency breakdown tooltip) and `BuffTag` (which controls the colored abbreviations shown after a skill name).
+
+If you wish to exclude any potency modifiers from display (e.g. BLM's Enochian tag is not shown because Astral Fire/Umbral Ice imply its presence), then modify the `expandNode` function in `src/Controller/DamageStatistics.ts` to prevent the specified buffs from being added to the `displayedModifiers` array.
+
 ### Buffs in the Timeline
+Buff highlights in the timeline window (the little rectangles displayed below ability icons) are not controlled by potency modifiers. Instead, they're determined by the `BuffType` class, and must be explicitly set in `GameState::useSpell`/`GameState::useAbility`. You may need to repeat some logic to check whether the buff should be applied.
+
+```ts
+if (this.hasResourceAvailable(ResourceType.Tincture) && potencyNumber > 0) {
+    node.addBuff(BuffType.Tincture);
+}
+
+if (this.job === ShellJob.PCT && this.resources.get(ResourceType.StarryMuse).available(1) && potencyNumber > 0) {
+    node.addBuff(BuffType.StarryMuse);
+}
+
+if (this.job === ShellJob.RDM
+    && this.hasResourceAvailable(ResourceType.Embolden)
+    && potencyNumber > 0
+    && skill.aspect !== Aspect.Physical) {
+    node.addBuff(BuffType.Embolden);
+}
+```
+
+We cannot directly use potency modifiers for all buffs because cast time reductions like Ley Lines/Hyperphantasia are not included. In the future, we may look to refactor this system to allow declarations similar to `jobPotencyModifiers`.
+
+To render the rectangles for these buffs, you will also need to modify the `drawSkills` function in `src/Components/TimelineCanvas.tsx`. Add your `BuffType` object to the `coverInfo` map, and specify the color of the square and whether to show the buff's icon when mousing over the skill on the timeline.
 
 ## 7. Summary of Files Changed
-At the end of it all, a PR for a fully-supported job (including level sync, which we haven't really covered in this section) should roughly touch the following files:
+At the end of it all, a PR for a fully-supported job (including level sync, which we haven't really covered in this section) should touch at least the following files:
 
-(TODO)
+```
+└── src
+    ├── Components
+    │   ├── Asset
+    │   │   ├── Buffs
+    │   │   │   ├── $YOUR_JOB
+    │   │   │   │   └── (a bunch of png files)
+    │   │   │   └── Role (if you added role actions)
+    │   │   │       └── (a bunch of png files)
+    │   │   └── Skills
+    │   │       ├── $YOUR_JOB
+    │   │       │   └── (a bunch of png files)
+    │   │       └── Role (if you added role actions)
+    │   │           └── (a bunch of png files)
+    │   ├── ColorTheme.tsx
+    │   ├── DamageStatistics.tsx
+    │   ├── Jobs
+    │   │   └── $YOUR_JOB.tsx
+    │   ├── StatusDisplay.tsx
+    │   └── TimelineCanvas.tsx
+    ├── Controller
+    │   ├── Common.ts
+    │   └── Controller.ts
+    └── Game
+        ├── Common.ts
+        ├── Constants
+        │   └── $YOUR_JOB.ts
+        ├── Jobs
+        │   ├── $YOUR_JOB.ts
+        │   └── RoleActions.ts
+        ├── Potency.ts
+        └── Traits.ts
+```
 
 # Testing
 
+## Automated
+XIV in the Shell runs only minimal UI tests in `sanity.test.js`. Most interactions should be tested manually.
+
+`src/BlmRotations.test.ts` and `src/RdmRotations.test.ts` check job state and damage applications for short timelines of their respective jobs (PCT is mostly tested manually). Unfortunately, nobody working on this project has gotten around to figuring out how to deduplicate test code in jest yet, so just follow the examples of these files and copy/paste boilerplate as needed.
+
+When verifying damage do not test specific potency numbers, instead only checking the displayed modifiers. This is because exact potency values are liable to change between patches--looking at you, ye olde Enochian % knob. Tests for potency modifiers are easier to maintain, and give us most of the information we need.
+
+## Manual
+When adding a new job, make sure to manually hit buttons, and ensure that you can at least peform your job's opener and basic rotation accurately. Also make sure that gauges and buffs have their expected values displayed properly.
+
+I (shanzhe) keep around a corpus of test timeline files, some solicited from users, and some constructed myself. These cover a wide spread of optimization use cases, and help ensure that user timelines are not broken between updates. I manually check their integrity by loading files to my local build of the site and ensuring there are no crashes, and in some cases, I eyebasll the entries in the potency tables side-by-side with the same table generated from the live site to make sure nothing has changed. Some timelines are OK to share (particularly if they were posted publicly in Discord), but some are sent in confidence--if you received a timeline via private communication, make sure you have a user's permission before sharing it with others.
+
+In the future, we will look into adding tests that automatically load timelines to ensure they don't cause errors.
+
+### Useful things to manually test for a new job
+- Completing your job's opener at level cap
+- Setting stats/gear export in the job config
+- Doing things at lower level syncs
+- Setting initial resource overrides
+- Potency modifiers actually show up as expected
+- Letting buffs naturally expire
+- Overwriting buffs
+- Saving/loading presets
+- Saving/loading timelines
+- Potency calculations from party buffs
+
 # Non-Code Stuff
 
-## Maintaining a job implementation
-At the time of writing, FFXIV in the Shell still only has two jobs in this codebase: BLM and PCT. The process for adding support for a new job is still very much up in the air, but we will most likely ask contributors that add new jobs to be primarily responsible for making fixes/changes for their jobs. Please keep in mind that we (the core devs behind FFXIV in the Shell) maintain this site entirely as a passion project, and we have full-time jobs and lives outside of FFXIV: we try our best to be available and respond to questions/bug reports quickly, but this project is not anybody's #1 priority. If you become a job maintainer, try your best to make these expectations clear to those users for yourself.
-
-## In-depth game knowledge
+## Knowing your job
 FFXIV in the Shell does its best to faithfully replicate the combat system of FFXIV. Most logic for stuff common to all jobs (caster tax, FPS adjustments, the actor tick) is already implemented for you, but you should still know the ins and outs of whatever job you're implementing. Looking through application delay spreadsheets and the official job guide will get you a decent chunk of the way, but when adding code for a job, you'll have to consider edge-case interactions that you might never encounter in normal game play. Such cases are too numerous to count, but here are a few questions to ask yourself before you put code to text editor:
 - What happens if I let a buff naturally expire without consuming it? Example: a very common PCT opti trick is to let the Aetherhues buff time out under Subtractive Palette to possibly increase the job's gauge generation by gaining a cast of Water in Blue.
 - What happens if I try to click off a buff before it would time out? Some buffs (like PCT Aetherhues) actually can't be clicked off at all.
@@ -467,25 +555,86 @@ FFXIV in the Shell does its best to faithfully replicate the combat system of FF
 
 You don't have to answer all of these questions right away: start things simple, and make fixes and changes iteratively. It's OK to not know everything at first (after all, that's what user bug reports are for), but you should be ready to test and verify edge case interactions.
 
-If you ever have questions about game mechanics, try asking around in the FFXIV in the Shell dev channel, your job's channel in The Balance, or in [#battle_system_discussion](https://discord.com/channels/277897135515762698/1199477934075953242) (requires the "Battle System" role). Also see the "Resources" page on our wiki for other helpful documents and projects.
+If you ever have questions about game mechanics, try asking around in the FFXIV in the Shell dev channel, your job's channel in The Balance, or in [#battle_system_discussion](https://discord.com/channels/277897135515762698/1199477934075953242) (requires the "Battle System" role). Also see the [External Resources](https://github.com/xivintheshell/xivintheshell/wiki/External-Resources) page on our wiki for other helpful documents and projects.
+
+## Maintaining a job implementation
+At the time of writing, FFXIV in the Shell still only has three jobs in this codebase: BLM, PCT, and RDM. The process for adding support for a new job is still very much up in the air, but we will most likely ask contributors that add new jobs to be primarily responsible for making fixes/changes for their jobs. Please keep in mind that we (the core devs behind FFXIV in the Shell) maintain this site entirely as a passion project, and we have full-time jobs and lives outside of FFXIV: we try our best to be available and respond to questions/bug reports quickly, but this project is not anybody's #1 priority. If you become a job maintainer, try your best to make these expectations clear to those users for yourself.
+
+As mentioned earlier, we highly recommend adding your job to the `TEST_JOBS` list in `src/Controller/Common.ts` for at least a week so you can iron out bugs. Like any other software, no code survives first contact with real users. We currently don't have a structured way for fielding bug reports (so far we've been discussing RDM bugs in the old BLM and PCT channels), so hopefully by the time your job is ready for deployment this will have changed.
 
 # Miscellaneous
 ## Implementing additional job features
 ### Level syncing and traits
+The `potency` field of the `useSpell`/`useWeaponskill`/`useAbility` skill constructors can take an array of `[TraitName, number]` pairs, used to denote potency values after the corresponding trait is applied. The simulation loop automatically determines the correct potency value given the level of the simulated config. As an emergency escape hatch, you can also specify potency as a function of the current game state, though this should be avoided for readability.
+
+`TraitName`s are defined in `src/Game/Traits.ts`.
+
 ### Adding on-hit effects
+On-hit effects can be added via the `onApplication` handle of skill constructors, which reads the state _at time of application_. If you need to snapshot the state at time of cast confirmation, but perform the action at damage application, then perform a call to `state.resources.addResourceEvent` with the application delay within `onConfirm` instead.
+
 ### Abilities that require being in combat
+Certain abilities (like PCT's Starry Muse and Striking Muse, and RDM's Manafication) require being in combat to use. To model this, the `InCombat` resource starts set to 0, and is automatically set to 1 when the first damage application event of the timeline occurs.
+
+Skills that require being in combat should check this resource in `validateAttempt` via the `state.isInCombat()` helper function. If you want to let users to double-click the skill to execute as soon as a damage event occurs, add it to [this list](https://github.com/xivintheshell/xivintheshell/blob/127751989f3b2896df0276f1891569aefde0c540/src/Game/GameState.ts#L625-L633) in `src/Game/GameState.ts`.
+
 ### Help! I named a skill wrong and I need to fix it without breaking existing timelines!
+Who would do such a thing? Definitely not shanzhe, who had "Thunder in Magenta" as "Thunder In Thunder" (capitalized "In") for several weeks before fixing it.
+
+Enter the `getNormalizedSkillName` function in `src/Game/Skills.ts`. This reads a string as argument, and converts it to the appropriate `SkillName` enum value. If you made a typo, add an if-statement to match the original (incorrect) value, and return the correct updated one if the branch is hit.
+
 ## Display customization
 ### Localization
+XIV in the Shell supports English and Simplified Chinese translations, with a Japanese translation in progress.
+
+It is perfectly acceptable to start an implementation with display elements exclusively in English (or whatever language(s) you're familiar with), and ask for localization help later on. However, you should ensure that all frontend display elements that may require localization are wrapped in the `localize` function to make it easier to identify which elements may require localization in the future.
+
 ### Dynamically changing the favicon
+The favicon and site title change to match the job of the currently active timeline. This is accomplished by the `setJob` function in `src/Components/Main.tsx`; just download an image from the xivapi [classjob-icons](https://github.com/xivapi/classjob-icons) repository, convert it to a favicon, and then modify the if-else tree.
+
 ### Excluding your own job's buffs from the marker menu
+Though it is possible to have two identical raid buff jobs in the same party, we have not tested the interaction between manually added "Buff" timeline markers and a skill usage that applies that same buff (e.g. adding "Starry Muse" from the markers menu and then casting Starry Muse as a PCT). To prevent potential confusion, we choose to exclude any buffs provided by the active class from the buff marker dropdown.
+
+To do this for your class, modify `TimelineMarkers::render` in `src/Components/TimelineMarkers.tsx`. An if-statement checks the active job and prevents its own buffs from populating the dropdown.
+
+```tsx
+let buffCollection: JSX.Element[] = [];
+buffInfos.forEach(info => {
+    // prevent starry from being selectable if we're the pictomancer
+    const activeJob = controller.getActiveJob();
+    if (!(activeJob === ShellJob.PCT && info.name === BuffType.StarryMuse)
+        && !(activeJob === ShellJob.RDM && info.name === BuffType.Embolden)
+    ) {
+        buffCollection.push(<option key={info.name} value={info.name}>{localizeBuffType(info.name)}</option>)
+    }
+});
+```
+
 ### Preventing buffs from being clicked off
-### Adding buff highlights to the timeline display
-### Preventing the active job's buffs from being added as a timeline marker
+Users can click on a buff's icon to disable it, as they can in game. Some buffs (especially area buffs like Ley Lines) are toggleable, and instead of disappearing, are greyed out and can be reactivated by clicking its icon again.
+
+This behavior is controlled in `GameState::requestToggleBuff` in `src/Game/GameState.ts`. If your buff cannot be clicked off in-game, or if the buff should be toggled, follow the examples of existing buffs and add your `ResourceType` object to the relevant if-statement.
+
 ## Other XIV in the Shell features
 ### Raising xivanalysis-style warnings
+XIV in the Shell displays warnings in the timeline in the form of small yellow ! triangles, which display more detailed information when hovered. These should be raised from a skill's `onConfirm`/`onApplication` via `controller.reportWarning` when an undesirable state change (e.g. gauge overcap, buff drop) occurs.
+
+Avoid raising warnings for actions that already fail loudly. For example, if a cast is canceled the users will already see an error, and there is no need to warn them again.
+
+In general, the warnings we raise should be more conservative than those provided by xivanalysis. If you can imagine edge-case behaviors like deliberate buff timeouts or combo breaks being used in optimization, then avoid warning for these cases. Instead, raise warnings for actions that are almost certainly unintentional.
+
+For example, PCT raises a warning for paint gauge overcap because it takes 3 GCDs to generate a single increase in the gauge, and there are almost always better GCDs to perform in a scenario where you would have overcapped. By contrast, RDM does _not_ warn when the white/black mana gauges are overcapped, as gauge is generated in small-ish increments every GCD, and some slight overcap can be expected in a planned fight.
+
 ### Supporting resource overrides
+Most resource overrides are generated for free with a resource's declaration. However, if buffs are related to each other in some way (e.g. BLM's Astral Fire/Umbral Ice are mutually exclusive), then some extra work is necessary to prevent users from breaking invariants related to these resources.
+
+This validation logic is handled in `Config::#resourceOverridesAreValid` in `src/Components/PlaybackControl.tsx`. If a specified set of overrides is invalid, raise a `window.alert` from this function and return `false`.
+
 ### Exporting to Amarantine's Combat Simulator
+XIV in the Shell supports export to [Amarantine's Combat Simulator](https://github.com/Amarantine-xiv/Amas-FF14-Combat-Sim_source/), an open-source DPS simulator used by speeds and optimization groups to calculate distributions for damage and kill times. We provide our own [Google Colab notebook](https://colab.research.google.com/github/zqsz-xiv/xivintheshell-ama-sim-notebook/blob/main/in_the_shell_with_ama_sim.ipynb) to use with the simulator.
+
+All of the timeline's actions and buff markers are automatically exported in the appropriate format, but some additional work may be necessary to match the exact schema expected by the simulator. Moreover, the sim does not support skills like Surecast and Sprint with no damage-related effects, so you may need to filter out such skills in the export process.
+
+Exporting is performed by `Controller::getAmaSimCsv` in `src/Controller/Controller.ts`, which includes logic for skill renaming, filtering, and buff applications. You may need to manually test running a timeline through the simulator to determine which skills are valid.
 
 # Unimplemented Game Features
 The following game features are not currently supported by FFXIV in the Shell.
