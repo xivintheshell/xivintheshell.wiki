@@ -591,6 +591,12 @@ It is perfectly acceptable to start an implementation with display elements excl
 ### Dynamically changing the favicon
 The favicon and site title change to match the job of the currently active timeline. This is accomplished by the `setJob` function in `src/Components/Main.tsx`; just download an image from the xivapi [classjob-icons](https://github.com/xivapi/classjob-icons) repository, convert it to a favicon, and then modify the if-else tree.
 
+To convert a PNG to a favicon, run the following ImageMagick command ([StackOverflow post](https://stackoverflow.com/questions/3185677/converting-gifs-pngs-and-jpgs-to-ico-files-using-imagemagick)):
+
+```
+convert -background transparent "MY_ICON.png" -define icon:auto-resize=16,24,32,48,64,72,96,128,256 "MY_ICON.ico"
+```
+
 ### Excluding your own job's buffs from the marker menu
 Though it is possible to have two identical raid buff jobs in the same party, we have not tested the interaction between manually added "Buff" timeline markers and a skill usage that applies that same buff (e.g. adding "Starry Muse" from the markers menu and then casting Starry Muse as a PCT). To prevent potential confusion, we choose to exclude any buffs provided by the active class from the buff marker dropdown.
 
