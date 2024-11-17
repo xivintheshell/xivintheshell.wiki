@@ -51,7 +51,7 @@ Stacking buffs are somewhere between [017000](https://xivapi.com/docs/Icons?set=
 You can download images manually (either via `curl`/`wget` or by right-click + download from your browser), but you'll have to write a fair amount of boilerplate to make these assets accessible to code. Instead, you should modify `scripts/download_xivapi_icons.sh` script to automatically download and organize them.
 
 #### Skill Icons
-**If you used `download_xivapi_icons.sh`, this portion was already done automatically for you.** If you did not, then create a folder under `src/Components/Asset/Skills/` with the abbreviation of your job, like [`src/Components/Asset/Skills/PCT`](https://github.com/xivintheshell/xivintheshell/tree/main/src/Components/Asset/Skills/PCT). Move your downloaded `.png` files here, and rename each with the name of the skill as it appears in game (including spaces and punctuation). **If the skill has a colon (`:`) in it, omit the colon character from the name**, since some file systems don't like it. For example, `Tengetsu's Foresight.png` is an acceptable name, but `Hissatsu: Senei.png` should be named `Hissatsu Senei.png` instead.
+**If you used `download_xivapi_icons.sh`, this portion was already done automatically for you.** If you did not, then create a folder under `src/Components/Asset/Skills/` with the abbreviation of your job, like [`src/Components/Asset/Skills/PCT`](https://github.com/xivintheshell/xivintheshell/tree/main/src/Components/Asset/Skills/PCT). Move your downloaded `.png` files here, and rename each with the name of the skill as it appears in game (including spaces and punctuation). **If the skill has a colon (`:`) in it, omit the colon character from the name**, since some file systems don't like it. For example, `Tengentsu's Foresight.png` is an acceptable name, but `Hissatsu: Senei.png` should be named `Hissatsu Senei.png` instead.
 
 These assets will be semi-automatically mapped to the corresponding skill later on.
 
@@ -628,6 +628,9 @@ For example, PCT raises a warning for paint gauge overcap because it takes 3 GCD
 Most resource overrides are generated for free with a resource's declaration. However, if buffs are related to each other in some way (e.g. BLM's Astral Fire/Umbral Ice are mutually exclusive), then some extra work is necessary to prevent users from breaking invariants related to these resources.
 
 This validation logic is handled in `Config::#resourceOverridesAreValid` in `src/Components/PlaybackControl.tsx`. If a specified set of overrides is invalid, raise a `window.alert` from this function and return `false`.
+
+### etro.gg/xivgear.app Gearset Import
+XIV in the Shell supports importing combat stats from etro.gg and xivgear.app. All logic should work out of the box, but make sure gearsets for your job can be imported.
 
 ### Exporting to Amarantine's Combat Simulator
 XIV in the Shell supports export to [Amarantine's Combat Simulator](https://github.com/Amarantine-xiv/Amas-FF14-Combat-Sim_source/), an open-source DPS simulator used by speeds and optimization groups to calculate distributions for damage and kill times. We provide our own [Google Colab notebook](https://colab.research.google.com/github/zqsz-xiv/xivintheshell-ama-sim-notebook/blob/main/in_the_shell_with_ama_sim.ipynb) to use with the simulator.
