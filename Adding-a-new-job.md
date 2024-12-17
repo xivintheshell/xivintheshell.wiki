@@ -37,9 +37,9 @@ We'll discuss the specifics of how to do all this in code later in the document.
 This section breaks down the steps for implementing a new job. We recommend that you don't try to follow the steps for every skill/interaction in your job at once, and instead pick a few simpler skills/resources and try to implement the end-to-end logic for it first, then come back and re-read the relevant sections when you turn to implementing more complex features.
 
 ## 0. Adding a New ShellJob
-Open `src/Controller/Common.ts` and find the `ShellJob` enum. Add your job there, and also add it to the `ALL_JOBS` list in the position that it would appear in the job guide.
+Open `src/Controller/Common.ts` and find the appropriate `ShellJob` role array. Uncomment your job there.
 
-You might also want to add your job to the `TESTING_JOBS` list at first, so players know it's a newly added job and can expect bugs and breaking updates. You can then remove it from `TESTING_JOBS` once it's fairly stable.
+Your job will also be present in the `TESTING_JOBS` list at first, so players know it's a newly added job and can expect bugs and breaking updates. You can remove it from `TESTING_JOBS` once it's fairly stable.
 
 ## 1. Downloading Assets
 Assets for skill and buff icons are pulled from [xivapi](https://xivapi.com/docs/Icons). We choose to download them and serve them ourselves because the images are fairly small, and we have a sizable userbase in China that may be impacted by the Great Firewall if we serve assets from another domain ([discord discussion](https://discord.com/channels/277897135515762698/1255782490862387360/1276735130748063764)).
@@ -65,7 +65,7 @@ Before you write any substantive code, you will first be declaring a metric ton 
 
 [`src/Game/Common.ts`](https://github.com/xivintheshell/xivintheshell/blob/main/src/Game/Common.ts) is home to a litany of constant declarations. The ones we're interested in are `SkillName`, `BuffType`, and `ResourceType`. Members of these enums are essentially used as type-checked lookup keys; we'll be declaring actual information (like skill effects and buff durations) later on. The delcarations for all these enums are split across the `Game/Constants` folder for readability, but you should add your declarations to these const objects so they can be accessed throughout the codebase.
 
-_`SkillName`_: Add skills with their in-game names here, ensuring that these match the asset paths you declared in `src/Components/Asset/Skills`. `Tincture` and `Sprint` are already added, and some role actions may also already be present if another job in the same role was already implemented.
+_`SkillName`_: Add skills with their in-game names here, ensuring that these match the asset paths you declared in `src/Components/Asset/Skills`. `Tincture` and `Sprint`, and role actions should already be present here.
 
 _`BuffType`_: If you have any buffs that you want to have highlighted in the timeline display, then add a member to your class's `BuffType` with the appropriate name. Party-wide raid buffs are already added here. For example, BLM has `Ley Lines` and `Tincture` present, so spells snapshotted under those buffs will have colored underlines, and mousing over a skill will show that those buffs are active:
 
@@ -272,7 +272,7 @@ Be sure to make liberal use of the helper functions mentioned above in "Accessin
 
 _Tip_: Functions like `jobPotencyModifiers` and `validateAttempt` are always called before a skill's side effects (`onConfirm`/`onApplication`) are performed, and may possibly be called multiple times. As such, they MUST not mutate the input state.
 
-### Should I put speical logic in my `makeGCD_JOB` function, or in each skill's declaration?
+### Should I put special logic in my `makeGCD_JOB` function, or in each skill's declaration?
 
 Suppose you want to encode some common behavior for a job that has certain edge cases, such as spending Swiftcast to make a spell instant, but ensuring it's not consumed for spells that are inherently instant-cast. You can approach this in one of two ways:
 1. Expose `isInstantFn` in your job's `makeGCD_JOB` function, and force each relevant GCD declaration to check `state.hasResource(ResourceType.Swiftcast)` and consume the Swiftcast buff on confirmation, or
@@ -412,7 +412,7 @@ Create a file under `src/Components/Jobs` with your job's tri-code, like `src/Co
 
 At the top of the file, declare a list of `ResourceType` buffs/debuffs for which you need icon images, and call `registerBuffIcon` on each member. If a buff's image has more than 1 stack, append the number as a string to the relevant `ResourceType`.
 
-Now, for the meat and bones: declare a class `JOBStatusPropsGenerator extends StatusPropsGenerator<JOBState>`. This will be responsible for determining how buffs, debuffs, and the job gauge is displayed. This class requires you to implement three functions: `getEnemyBuffViewProps`, `getSelfBuffViewProps`, and `getResourceViewProps`; each function returns an array of objects that determine how to render the resources of `this.state`. Let's look in more detail at the types returned by these functions:
+Now, for the meat and bones: declare a class `JOBStatusPropsGenerator extends StatusPropsGenerator<JOBState>`. This will be responsible for determining how buffs, debuffs, and the job gauge is displayed. This class requires you to implement three functions: `jobSpecificOtherTargetedBuffViewProps`, `jobSpecificSelfTargetedBuffViewProps`, and `jobSpecificResourceViewProps`; each function returns an array of objects that determine how to render the resources of `this.state`. Let's look in more detail at the types returned by these functions:
 
 - `BuffProp[]`: For the specified `ResourceType`, displays the number of current stacks and time remaining. If the buff is indefinite and does not expire on a timer, leave `timeRemaining` undefined. Use `this.state.resources.get(rscType).availableAmount()` to determine remaining stacks, and `this.state.resources.timeTillReady(rscType)` to determine remaining duration.
 - `ResourceDisplayProps[]`: Displays job gauge elements. XIV in the Shell provides a few pre-defined types of gauges:
@@ -567,8 +567,6 @@ As mentioned earlier, we highly recommend adding your job to the `TEST_JOBS` lis
 ### Level syncing and traits
 The `potency` field of the `useSpell`/`useWeaponskill`/`useAbility` skill constructors can take an array of `[TraitName, number]` pairs, used to denote potency values after the corresponding trait is applied. The simulation loop automatically determines the correct potency value given the level of the simulated config. As an emergency escape hatch, you can also specify potency as a function of the current game state, though this should be avoided for readability.
 
-`TraitName`s are defined in `src/Game/Traits.ts`.
-
 ### Adding on-hit effects
 On-hit effects can be added via the `onApplication` handle of skill constructors, which reads the state _at time of application_. If you need to snapshot the state at time of cast confirmation, but perform the action at damage application, then perform a call to `state.resources.addResourceEvent` with the application delay within `onConfirm` instead.
 
@@ -589,6 +587,8 @@ XIV in the Shell supports English and Simplified Chinese translations, with a Ja
 It is perfectly acceptable to start an implementation with display elements exclusively in English (or whatever language(s) you're familiar with), and ask for localization help later on. However, you should ensure that all frontend display elements that may require localization are wrapped in the `localize` function to make it easier to identify which elements may require localization in the future.
 
 ### Dynamically changing the favicon
+Note: This should now be done for all jobs from Dawntrail and prior expansions. Leaving this info here when we get a new expansion so we remember how we got these icons.
+
 The favicon and site title change to match the job of the currently active timeline. This is accomplished by the `setJob` function in `src/Components/Main.tsx`; just download an image from the xivapi [classjob-icons](https://github.com/xivapi/classjob-icons) repository, convert it to a favicon, and then modify the if-else tree.
 
 To convert a PNG to a favicon, run the following ImageMagick command ([StackOverflow post](https://stackoverflow.com/questions/3185677/converting-gifs-pngs-and-jpgs-to-ico-files-using-imagemagick)):
