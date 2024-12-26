@@ -135,11 +135,31 @@ Create a class that extends the abstract `GameState` class, like `BLMState`. The
 Also make sure to call `this.registerRecurringEvents()` at the end of the constructor to start any timers, such as the actor tick (responsible for MP/HP regen) and DoT trackers.
 
 #### Timer-based events
-If you need to define any custom timer-based repeating events (including DoT effects), define `registerRecurringEvents` yourself, again making sure to call the superclass method within.
+Timer-based recurring events (including DoT effects) are handled by the `registerRecurringEvents` function, which _must_ be called explicitly at the end of the constructor. Typical 3-second DoT events should be described as arguments to `this.registerRecurringEvents`:
+```
+[
+	{
+		reportName: localizeResourceType(ResourceType.Stormbite),
+		groupedDots: [
+			{
+				dotName: ResourceType.Stormbite,
+				appliedBy: [SkillName.Stormbite, SkillName.IronJaws],
+			},
+		],
+	},
+	{
+		reportName: localizeResourceType(ResourceType.CausticBite),
+		groupedDots: [
+			{
+				dotName: ResourceType.CausticBite,
+				appliedBy: [SkillName.CausticBite, SkillName.IronJaws],
+			},
+		],
+	},
+]
+```
 
-The logic for specifying DoTs is a little messy and may change in the near future; for now, just copy BLM's [`recurringThunderTick`](https://github.com/xivintheshell/xivintheshell/blob/3f517fa9e22fa07a829e6b2134b41db74a9826ab/src/Game/Jobs/BLM.ts#L87) function and change the names of variables a little.
-
-For other recurring events, like a gauge that fills on a timer, define a function that calls `this.resources.addResourceEvent`, and set the `fnOnRsc` callback to recursively call this function. You can more or less follow the structure of BLM's `recurringPolyglotGain` function, which gains a stack of `Polyglot` every thirty seconds:
+For other recurring events, like a gauge that fills on a timer, override the `jobSpecificRegisterRecurringEvents function. Within this, define a function that calls `this.resources.addResourceEvent`, and set the `fnOnRsc` callback to recursively call this function. You can more or less follow the structure of BLM's `recurringPolyglotGain` function, which gains a stack of `Polyglot` every thirty seconds:
 ```ts
 let recurringPolyglotGain = (rsc: Resource) => {
     if (this.hasEnochian()) {
@@ -219,23 +239,26 @@ function makeSpell<T extends GameState>(
     name: SkillName,
     unlockLevel: number,
     params: Partial<{
-        assetPath: string,
-        autoUpgrade: SkillAutoReplace,
-        autoDowngrade: SkillAutoReplace,
-        aspect: Aspect,
-        replaceIf: ConditionalSkillReplace<T>[],
-        startOnHotbar: boolean,
-        highlightIf: StatePredicate<T>,
-        castTime: number | ResourceCalculationFn<T>,
-        recastTime: number | ResourceCalculationFn<T>,
-        manaCost: number | ResourceCalculationFn<T>,
-        potency: number | ResourceCalculationFn<T> | Array<[TraitName, number]>,
-        jobPotencyModifiers: PotencyModifierFn<T>,
-        applicationDelay: number,
-        validateAttempt: StatePredicate<T>,
-        isInstantFn: StatePredicate<T>,
-        onConfirm: EffectFn<T>,
-        onApplication: EffectFn<T>,
+	assetPath: string;
+	autoUpgrade: SkillAutoReplace;
+	autoDowngrade: SkillAutoReplace;
+	aspect: Aspect;
+	replaceIf: ConditionalSkillReplace<T>[];
+	startOnHotbar: boolean;
+	highlightIf: StatePredicate<T>;
+	castTime: number | ResourceCalculationFn<T>;
+	recastTime: number | ResourceCalculationFn<T>;
+	animationLock: number | ResourceCalculationFn<T>;
+	manaCost: number | ResourceCalculationFn<T>;
+	potency: number | ResourceCalculationFn<T> | Array<[TraitName, number]>;
+	jobPotencyModifiers: PotencyModifierFn<T>;
+	applicationDelay: number;
+	validateAttempt: StatePredicate<T>;
+	isInstantFn: StatePredicate<T>;
+	onExecute: EffectFn<T>;
+	onConfirm: EffectFn<T>;
+	onApplication: EffectFn<T>;
+	secondaryCooldown?: CooldownGroupProperties;
     }>
 ): Spell<T> 
 ```
@@ -261,12 +284,14 @@ Here's a breakdown of the parameters:
     - `validateAttempt`: A predicate that determines whether or not the skill can be used in the current state.
     - `isInstantFn`: A predicate that checks whether this ability is instant cast. Defaults to always return true.
 - Additional skill side effects:
+    - `onExecute`: A function that takes the job's state when the button is pressed, and modifies the state in-place. Mostly used to cancel channeled actions like DNC's Improvisation and SAM's Meditate.
     - `onConfirm`: A function that takes the job state at the skill's snapshot (slidecast) window, and modifies the state in-place. Most resource consumption/generation should be performed here.
     - `onApplication`: A function that takes the job state at the skill's damage application time, and modifies the state in-place. If you have an effect that takes place on damage application, but needs to know the state during the skill's snapshot, then you should instead modify `onConfirm` to add a call to `state.addEvent` with the application delay.
+    - `secondaryCooldown`: An object describing the non-GCD cooldown of the skill, if any. For example, MCH's Drill has 2 charges that refill on a 20s cooldown, which is specified by this property.
 
 As with resource declarations, it is highly recommended that you make a helper function like `makeGCD_BLM` that calls `makeSpell`/`makeWeaponskill` with common parameters like the job and cast/recast formulae (accessible via `state.config.adjustedCastTime` and `state.config.adjustedGCD`.
 
-`makeAbility` (used for oGCDs) functions very similarly, with the only additional parameter an extra `cooldown` argument that determines the recast of the ability, and the corresponding `ResourceType` object for the cooldown.
+`makeAbility` (used for oGCDs) functions very similarly, with a few additional parameters. In particular, the `cooldown` argument that determines the recast of the ability, and the corresponding `ResourceType` object for the cooldown.
 
 Be sure to make liberal use of the helper functions mentioned above in "Accessing gauge and job durations;" your life will be a lot easier for it.
 
@@ -283,7 +308,7 @@ All three implemented casters (BLM, RDM, PCT) pick the second option because it 
 ```ts
 const onConfirm: EffectFn<RDMState> = combineEffects(
     (state) => state.processManafic(),
-    // onConfirm must be checked before acceleration is consume
+    // onConfirm must be checked before acceleration is consumed
     // to make sure procs are properly gained
     params.onConfirm ?? NO_EFFECT,
     (state) => state.processDualcastAndInstants(name),
@@ -429,27 +454,11 @@ Modify the `newGameState` function to return the appropriate state when `config.
 
 Modify the `propsGenerator` variable in `updateStatusDisplay` to return your `StatusPropsGenerator` class when `game.job` is set to your job.
 
-If all went well, everything should work, congrats! If things did not go well, things won't work! If you encounter an error you can't track down, feel free to ask in our support channel in the Balance (TODO: link).
+If all went well, everything should work, congrats! If things did not go well, things won't work! If you encounter an error you can't track down, feel free to ask in our [support thread](https://discord.com/channels/277897135515762698/1308820073976168448) in the Balance (you'll need the "Misc. Support" role).
 
 ## 6. I Hope You Have More Glue
 
 XIV in the Shell is an evolving codebase, and while most skill/resource declarations are, for lack of a better word, very declarative, some features still require digging into some darker corners of the codebase. This section covers some of these loose ends not yet tied up, as of writing (early 7.1)--either they're too complicated to easily refactor, or used too infrequently to justify the effort. If you have suggestions on how to implement these, feel free to raise them or make a PR.
-
-### DoTs
-Just copy whatever BLM does in `registerRecurringThunderTick` and the skill declarations for `HighThunder`/`Thunder3`. Hopefully it gets easier to do in the future. 
-
-The `thunderTable` is responsible for rendering dot clip and damage information, and can be found within `DamageStatistics.ts` and `DamageStatistics.tsx`. Again, do a search for `HighThunder` and just add your dot's buff to the logic there.
-
-If SAM in the Shell gets merged, then this section will hopefully get updated.
-
-### Animation Locks
-Animation lock is controlled by `src/Game/GameConfig.ts::GameConfig::getSkillAnimationLock`.
-
-The animation lock duration for most actions is configurable by users, and by default is set to 0.7s.
-
-Gap closers have an animation lock of 0.8s, and need to be hard-coded as such in `getSkillAnimationLock`. Any other custom animation locks (looking at you, DRG) should also be added here.
-
-Certain abilities, like the buttons that represent PCT's personal/raidwide shield popping, should not have an animation lock associated with them; these are hard-coded to have a lock of 0.01s.
 
 ### The Damage Table
 The damage table (`src/Components/DamageStatistics.tsx` and `src/Controller/DamageStatistics.ts`) displays a list of skill applications, their potencies, and any associated damage modifiers. Rendering logic for the displayed modifiers must explicitly be added to `buffName` (which controls the text that displays when hovering the potency breakdown tooltip) and `BuffTag` (which controls the colored abbreviations shown after a skill name).
@@ -457,26 +466,26 @@ The damage table (`src/Components/DamageStatistics.tsx` and `src/Controller/Dama
 If you wish to exclude any potency modifiers from display (e.g. BLM's Enochian tag is not shown because Astral Fire/Umbral Ice imply its presence), then modify the `expandNode` function in `src/Controller/DamageStatistics.ts` to prevent the specified buffs from being added to the `displayedModifiers` array.
 
 ### Buffs in the Timeline
-Buff highlights in the timeline window (the little rectangles displayed below ability icons) are not controlled by potency modifiers. Instead, they're determined by the `BuffType` class, and must be explicitly set in `GameState::useSpell`/`GameState::useAbility`. You may need to repeat some logic to check whether the buff should be applied.
+Buff highlights in the timeline window (the little rectangles displayed below ability icons) are not controlled by potency modifiers. Instead, they're determined by the `BuffType` class, and must be explicitly defined by overriding `GameState::jobSpecificAddDamageBuffCovers` and `GameState::jobSpecificAddSpeedBuffCovers`. Here's the example definitoin of these functions from `PCTState`:
 
 ```ts
-if (this.hasResourceAvailable(ResourceType.Tincture) && potencyNumber > 0) {
-    node.addBuff(BuffType.Tincture);
+override jobSpecificAddDamageBuffCovers(node: ActionNode, _skill: Skill<PlayerState>): void {
+	if (this.hasResourceAvailable(ResourceType.StarryMuse)) {
+		node.addBuff(BuffType.StarryMuse);
+	}
 }
 
-if (this.job === ShellJob.PCT && this.resources.get(ResourceType.StarryMuse).available(1) && potencyNumber > 0) {
-    node.addBuff(BuffType.StarryMuse);
-}
-
-if (this.job === ShellJob.RDM
-    && this.hasResourceAvailable(ResourceType.Embolden)
-    && potencyNumber > 0
-    && skill.aspect !== Aspect.Physical) {
-    node.addBuff(BuffType.Embolden);
+override jobSpecificAddSpeedBuffCovers(node: ActionNode, skill: Skill<PlayerState>): void {
+	if (
+		this.hasResourceAvailable(ResourceType.Inspiration) &&
+		HYPERPHANTASIA_SKILLS.includes(skill.name)
+	) {
+		node.addBuff(BuffType.Hyperphantasia);
+	}
 }
 ```
 
-We cannot directly use potency modifiers for all buffs because cast time reductions like Ley Lines/Hyperphantasia are not included. In the future, we may look to refactor this system to allow declarations similar to `jobPotencyModifiers`.
+We cannot directly use potency modifiers for all buffs because cast time reductions like Ley Lines/Hyperphantasia are not included, and some potency buffs may not be significant enough to merit an underline in the timeline. In the future, we may look to refactor this system to allow declarations similar to `jobPotencyModifiers`.
 
 To render the rectangles for these buffs, you will also need to modify the `drawSkills` function in `src/Components/TimelineCanvas.tsx`. Add your `BuffType` object to the `coverInfo` map, and specify the color of the square and whether to show the buff's icon when mousing over the skill on the timeline.
 
@@ -522,14 +531,14 @@ At the end of it all, a PR for a fully-supported job (including level sync, whic
 ## Automated
 XIV in the Shell runs only minimal UI tests in `sanity.test.js`. Most interactions should be tested manually.
 
-`src/BlmRotations.test.ts` and `src/RdmRotations.test.ts` check job state and damage applications for short timelines of their respective jobs (PCT is mostly tested manually). Unfortunately, nobody working on this project has gotten around to figuring out how to deduplicate test code in jest yet, so just follow the examples of these files and copy/paste boilerplate as needed.
+`src/__test__/*Rotations.test.ts` check the potency and state changes effected by performing a specified sequence of actions. Check these files for examples.
 
-When verifying damage do not test specific potency numbers, instead only checking the displayed modifiers. This is because exact potency values are liable to change between patches--looking at you, ye olde Enochian % knob. Tests for potency modifiers are easier to maintain, and give us most of the information we need.
+When verifying damage, we do not test specific potency numbers, instead only checking the displayed modifiers. This is because exact potency values are liable to change between patches--looking at you, ye olde Enochian % knob. Tests for potency modifiers are easier to maintain, and give us most of the information we need.
 
 ## Manual
 When adding a new job, make sure to manually hit buttons, and ensure that you can at least peform your job's opener and basic rotation accurately. Also make sure that gauges and buffs have their expected values displayed properly.
 
-I (shanzhe) keep around a corpus of test timeline files, some solicited from users, and some constructed myself. These cover a wide spread of optimization use cases, and help ensure that user timelines are not broken between updates. I manually check their integrity by loading files to my local build of the site and ensuring there are no crashes, and in some cases, I eyebasll the entries in the potency tables side-by-side with the same table generated from the live site to make sure nothing has changed. Some timelines are OK to share (particularly if they were posted publicly in Discord), but some are sent in confidence--if you received a timeline via private communication, make sure you have a user's permission before sharing it with others.
+I (shanzhe) keep around a corpus of test timeline files, some solicited from users, and some constructed myself. These cover a wide spread of optimization use cases, and help ensure that user timelines are not broken between updates. I manually check their integrity by loading files to my local build of the site and ensuring there are no crashes, and in some cases, I eyeball the entries in the potency tables side-by-side with the same table generated from the live site to make sure nothing has changed. Some timelines are OK to share (particularly if they were posted publicly in Discord), but some are sent in confidence--if you received a timeline via private communication, make sure you have a user's permission before sharing it with others.
 
 In the future, we will look into adding tests that automatically load timelines to ensure they don't cause errors.
 
@@ -558,25 +567,93 @@ You don't have to answer all of these questions right away: start things simple,
 If you ever have questions about game mechanics, try asking around in the FFXIV in the Shell dev channel, your job's channel in The Balance, or in [#battle_system_discussion](https://discord.com/channels/277897135515762698/1199477934075953242) (requires the "Battle System" role). Also see the [External Resources](https://github.com/xivintheshell/xivintheshell/wiki/External-Resources) page on our wiki for other helpful documents and projects.
 
 ## Maintaining a job implementation
-At the time of writing, FFXIV in the Shell still only has three jobs in this codebase: BLM, PCT, and RDM. The process for adding support for a new job is still very much up in the air, but we will most likely ask contributors that add new jobs to be primarily responsible for making fixes/changes for their jobs. Please keep in mind that we (the core devs behind FFXIV in the Shell) maintain this site entirely as a passion project, and we have full-time jobs and lives outside of FFXIV: we try our best to be available and respond to questions/bug reports quickly, but this project is not anybody's #1 priority. If you become a job maintainer, try your best to make these expectations clear to those users for yourself.
+FFXIV in the Shell doesn't have any sort of SLA or formal contributor agreement, and in general we expect contributors that add new jobs to be primarily responsible for making fixes/changes for their jobs. Please keep in mind that we (the core devs behind FFXIV in the Shell) maintain this site entirely as a passion project, and we have full-time jobs and lives outside of FFXIV: we try our best to be available and respond to questions/bug reports quickly, but this project is not anybody's #1 priority. If you become a job maintainer, try your best to make these expectations clear to those users for yourself.
 
-As mentioned earlier, we highly recommend adding your job to the `TEST_JOBS` list in `src/Controller/Common.ts` for at least a week so you can iron out bugs. Like any other software, no code survives first contact with real users. We currently don't have a structured way for fielding bug reports (so far we've been discussing RDM bugs in the old BLM and PCT channels), so hopefully by the time your job is ready for deployment this will have changed.
+As mentioned earlier, we highly recommend adding your job to the `TEST_JOBS` list in `src/Controller/Common.ts` for at least a week so you can iron out bugs. Like any other software, no code survives first contact with real users. Please direct users to our [support channel](https://discord.com/channels/277897135515762698/1307922201726685236) in The Balance for centralized bug reports.
 
 # Miscellaneous
 ## Implementing additional job features
 ### Level syncing and traits
 The `potency` field of the `useSpell`/`useWeaponskill`/`useAbility` skill constructors can take an array of `[TraitName, number]` pairs, used to denote potency values after the corresponding trait is applied. The simulation loop automatically determines the correct potency value given the level of the simulated config. As an emergency escape hatch, you can also specify potency as a function of the current game state, though this should be avoided for readability.
 
-### Adding on-hit effects
+### Animation locks
+The default animation lock for all actions is configurable by users, and set to 0.7s by default. You can customize the animation lock for specific skills with the `animationLock` parameter, though this value cannot be changed by users.
+
+Gap closers are hard-coded to have an animation lock of 0.8s, defined by the `MOVEMENT_SKILL_ANIMATION_LOCK` constant.
+
+Certain actions like PCT's Tempera Coat and SAM's Tengentsu have effects when a shield is broken by external damage, which we model as a special "pop" action. These are assigned the arbitrarily small animation lock of 0.01s, which is defined in `FAKE_SKILL_ANIMATION_LOCK`.
+
+### On-hit effects
 On-hit effects can be added via the `onApplication` handle of skill constructors, which reads the state _at time of application_. If you need to snapshot the state at time of cast confirmation, but perform the action at damage application, then perform a call to `state.resources.addResourceEvent` with the application delay within `onConfirm` instead.
+
+### Positionals
+Users can toggle whether skills will trigger flank/rear positional bonuses by toggling a pair of always-present buffs in the skill window.
+
+As with combo status, positionals are not given any special treatment in a skill definition, and use the generic potency modifier system. Use the helper `makePositionalModifier` and `makeComboModifier` functions to create these modifier objects.
+
+For example, SAM implements positional potencies with the extra `positional` argument in the `makeGCD_SAM` constructor:
+```
+positional?: {
+	potency: number | Array<[TraitName, number]>;
+	comboPotency: number | Array<[TraitName, number]>;
+	location: "flank" | "rear";
+};
+```
+
+This is accessed as follows in the `jobPotencyModifiers` function:
+```
+const jobPotencyModifiers = (state: Readonly<SAMState>) => {
+	const mods: PotencyModifier[] = state.hasResourceAvailable(ResourceType.Fugetsu)
+		? [state.getFugetsuModifier()]
+		: [];
+	if (params.jobPotencyModifiers) {
+		mods.push(...params.jobPotencyModifiers(state));
+	}
+	const hitPositional =
+		params.positional &&
+		(state.hasResourceAvailable(ResourceType.TrueNorth) ||
+			(params.positional.location === "flank" &&
+				state.hasResourceAvailable(ResourceType.FlankPositional)) ||
+			(params.positional.location === "rear" &&
+				state.hasResourceAvailable(ResourceType.RearPositional)));
+	if (params.combo && state.checkCombo(params.combo.resource)) {
+		mods.push(
+			makeComboModifier(
+				getBasePotency(state, params.combo.potency) -
+					getBasePotency(state, params.basePotency),
+			),
+		);
+		// typescript isn't smart enough to elide the null check
+		if (params.positional && hitPositional) {
+			mods.push(
+				makePositionalModifier(
+					getBasePotency(state, params.positional.comboPotency) -
+						getBasePotency(state, params.combo.potency),
+				),
+			);
+		}
+	} else if (params.positional && hitPositional) {
+		mods.push(
+			makePositionalModifier(
+				getBasePotency(state, params.positional.potency) -
+					getBasePotency(state, params.basePotency),
+			),
+		);
+	}
+	return mods;
+};
+```
 
 ### Abilities that require being in combat
 Certain abilities (like PCT's Starry Muse and Striking Muse, and RDM's Manafication) require being in combat to use. To model this, the `InCombat` resource starts set to 0, and is automatically set to 1 when the first damage application event of the timeline occurs.
 
-Skills that require being in combat should check this resource in `validateAttempt` via the `state.isInCombat()` helper function. If you want to let users to double-click the skill to execute as soon as a damage event occurs, add it to [this list](https://github.com/xivintheshell/xivintheshell/blob/127751989f3b2896df0276f1891569aefde0c540/src/Game/GameState.ts#L625-L633) in `src/Game/GameState.ts`.
+If you want to let users to double-click the skill to execute as soon as a damage event occurs, specify the `requiresCombat` parameter in the `makeAbility` constructor. Setting this flag also automatically checks the status of the `InCombat` resource when `validateAttempt` is called.
+
+### Auto-crit/DH
+Setting the `critBonus`/`dhBonus` of a modifier to 1 will automatically adjust the potency calculation formula to account for the increased damage dealt by auto-crit and auto-direct hit abilities.
 
 ### Help! I named a skill wrong and I need to fix it without breaking existing timelines!
-Who would do such a thing? Definitely not shanzhe, who had "Thunder in Magenta" as "Thunder In Thunder" (capitalized "In") for several weeks before fixing it.
+Who would do such a thing? Definitely not shanzhe, who had "Thunder in Magenta" as "Thunder In Magenta" (capitalized "In") for several weeks before fixing it.
 
 Enter the `getNormalizedSkillName` function in `src/Game/Skills.ts`. This reads a string as argument, and converts it to the appropriate `SkillName` enum value. If you made a typo, add an if-statement to match the original (incorrect) value, and return the correct updated one if the branch is hit.
 
@@ -587,7 +664,7 @@ XIV in the Shell supports English and Simplified Chinese translations, with a Ja
 It is perfectly acceptable to start an implementation with display elements exclusively in English (or whatever language(s) you're familiar with), and ask for localization help later on. However, you should ensure that all frontend display elements that may require localization are wrapped in the `localize` function to make it easier to identify which elements may require localization in the future.
 
 ### Dynamically changing the favicon
-Note: This should now be done for all jobs from Dawntrail and prior expansions. Leaving this info here when we get a new expansion so we remember how we got these icons.
+__Note: This should now be done for all jobs from Dawntrail and prior expansions. Leaving this info here when we get a new expansion so we remember how we got these icons.__
 
 The favicon and site title change to match the job of the currently active timeline. This is accomplished by the `setJob` function in `src/Components/Main.tsx`; just download an image from the xivapi [classjob-icons](https://github.com/xivapi/classjob-icons) repository, convert it to a favicon, and then modify the if-else tree.
 
@@ -654,9 +731,6 @@ The following game features are not currently supported by FFXIV in the Shell.
 <th>Implementation Difficulty</th>
 </tr></thead>
 <tbody>
-<tr><td>Auto-crits/auto-DHs</td><td>XIV in the Shell supports calculations for auto-CDH skills, but not skills that only auto-crit or auto-DH. The formulas are slightly different, and we'd just need to tweak our math functions a bit to account for them.</td></tr>
-<tr><td>Positionals</td> <td>See SAM's implentation, this should be possible now!</td></tr>
-<tr><td>Weaponskills with recast (not changing the GCD length), like MCH Drill and RPR Soul Scythe</td> <td>Examples now exist in DNC and MCH's implementations that you can follow!</td></tr>
 <tr><td>Pet potencies</td> <td>Requires rewriting math, and some pets (like Living Shadow) use different racial bonuses and stuff. MCH's implementation used a relatively naive 89% multiplier on the stated potency, but we may want to be more detailed for other jobs.</td></tr>
 <tr><td>"Channeled" moves like NIN's TCJ</td> <td>Probably not too hard. And not relevant for NIN anymore!</td></tr>
 <tr><td>Auto-attacks</td> <td>Requires figuring out a fair bit of math, and adding the ability to specify engage/disengage times.</td></tr>
@@ -666,14 +740,13 @@ The following game features are not currently supported by FFXIV in the Shell.
 ## Evaluation of Unimplemented Jobs
 My (shanzhe's) quick, vibes-based evaluation of how hard it would be to implement other jobs in the Shell. I have all jobs at level cap but I really only play casters, tanks, and healers, so take these with a grain of salt.
 - DRK: Fray is a pet and has weird modifiers; Salted Earth needs to be modeled as a DoT
-- GNB: straightforward except for having 2 DoTs, which we need to figure out UI for
-- PLD/WAR: straightforward unless we want to model oath gauge
+- GNB: straightforward; only weird thing is having 2 DoTs, which thanks to recent changes can be done easily
+- PLD: straightforward unless we want to model oath gauge
 - All healers: easy
 - DRG: easy
 - MNK: easy, except for chakra generation under brotherhood (could just assume nothing is generated by party members, or add an RNG to simulate it)
 - NIN: easy except for pet potency, mudras might need some special handling since we don't account for "non-spell/weaponskill abilities that roll the GCD" currently (Akairyu - can start from the Dance Step actions in DNC and go from there, they should be somewhat similar)
 - VPR: easy
-- BRD: easy, though GCD haste from army's paeon might be a little weird. also DoTs are annoying
 - SMN: easy except for pet potencies, which i don't want to think about
 - BLU: don't wanna think about it
 - FSH: maybe
