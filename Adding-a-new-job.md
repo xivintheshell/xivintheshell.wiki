@@ -64,12 +64,12 @@ These assets will be semi-automatically mapped to the corresponding skill later 
 Before you write any substantive code, you will first be declaring a metric ton of data in `src/Game/Data/Jobs/JOB_NAME.ts`, `src/Game/Common.ts` and `src/Game/Jobs/`. Well, not "metric" since Eorzea uses yalms and onzes and whatever, but you get the point.
 
 The majority of the data a job needs to define will be housed in it's `JOB_NAME.ts` file under `src/Game/Data/Jobs`. This consists of size different `Record` objects that define the various kinds of data a job needs:
-- <JOB>_ACTIONS: The actions a job can take (ie. GCDs and oGCDs)
-- <JOB>_COOLDOWNS: Cooldown tracking objects for any actions that have a cooldown other than the GCD
-- <JOB>_GAUGES: The job's gauge resources (ie. Polyglot, Esprit, Paint, etc.)
-- <JOB>_STATUSES: The status effects the job's actions can apply (personal and party damage buffs, proc statuses, shields, damage over time effects, etc.)
-- <JOB>_TRACKERS: Internal trackers to help implement job logic (Combo states, for example)
-- <JOB>_TRAITS: Traits that may impact job logic (ie. traits that upgrade actions to improved versions, affect potencies, or modify cooldowns)
+- `JOB`_ACTIONS: The actions a job can take (ie. GCDs and oGCDs)
+- `JOB`_COOLDOWNS: Cooldown tracking objects for any actions that have a cooldown other than the GCD
+- `JOB`_GAUGES: The job's gauge resources (ie. Polyglot, Esprit, Paint, etc.)
+- `JOB`_STATUSES: The status effects the job's actions can apply (personal and party damage buffs, proc statuses, shields, damage over time effects, etc.)
+- `JOB`_TRACKERS: Internal trackers to help implement job logic (Combo states, for example)
+- `JOB`_TRAITS: Traits that may impact job logic (ie. traits that upgrade actions to improved versions, affect potencies, or modify cooldowns)
 
 By convention, keys within each record should be in ALL_CAPS, with the exception of cooldowns with are prefixed with 'cd_'. These keys are how you'll refer to these data elsewhere in your job's implementation. Each object should have at least a `name` property that defines the English display name of that action, cooldown, or resource (cooldowns should be formatted as "cd_CooldownName"). The remainder of the required properties varies by data type. Take a look at other job's data and the interfaces for guidance on what to include here. Your editor's intellisense should also give you a hand.
 
