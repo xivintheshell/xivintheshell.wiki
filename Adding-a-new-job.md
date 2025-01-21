@@ -17,7 +17,7 @@ The `src` folder is split into three broad subfolders:
 
 All logic is routed through the global `controller` object, exported by `Controller/Controller.ts`. This is not very idiomatic React, and logic should avoid using it when possible as it lives outside of the React lifecycle.
 
-When adding a new job, the majority of your changes will occur in `Components/Jobs/JOB_NAME.tsx` and `Game/Jobs/JOB_NAME.ts`. You will also need to change some parts of `Controller/Controller.ts` to glue these elements together; if you make changes to implement additional game systems/features, you will likely need to touch other files as well.
+When adding a new job, the majority of your changes will occur in `Components/Jobs/JOB_NAME.tsx`, `Game/Data/Jobs/JOB_NAME.ts`, and `Game/Jobs/JOB_NAME.ts`. If you make changes to implement additional game systems/features, you will likely need to touch other files as well.
 
 ## Control Flow and Data Model
 The global `controller` singleton tracks all timelines that the user has created, as well as the state of the currently-simulated timeline. For the most part, all the logic you'll need to worry about lies within the `controller.game` `GameState` object, which is responsible for the simulation state of the active timeline. This object is re-initialized whenever the active timeline is changed.
@@ -37,9 +37,9 @@ We'll discuss the specifics of how to do all this in code later in the document.
 This section breaks down the steps for implementing a new job. We recommend that you don't try to follow the steps for every skill/interaction in your job at once, and instead pick a few simpler skills/resources and try to implement the end-to-end logic for it first, then come back and re-read the relevant sections when you turn to implementing more complex features.
 
 ## 0. Adding a New ShellJob
-Open `src/Controller/Common.ts` and find the appropriate `ShellJob` role array. Uncomment your job there.
+Open `src/Game/Data/Jobs.ts` and find the appropriate `Job` role record. Update the `ImplementationLevel` property of the job you're implementing to `"TESTING"`. This will allow it to be displayed in the job selection dropdown, with a notation that it's still being tested so players know it's a newly added job and can expect bugs and breaking updates. You can change this property to `"LIVE"` once it's fairly stable.
 
-Your job will also be present in the `TESTING_JOBS` list at first, so players know it's a newly added job and can expect bugs and breaking updates. You can remove it from `TESTING_JOBS` once it's fairly stable.
+
 
 ## 1. Downloading Assets
 Assets for skill and buff icons are pulled from [xivapi](https://xivapi.com/docs/Icons). We choose to download them and serve them ourselves because the images are fairly small, and we have a sizable userbase in China that may be impacted by the Great Firewall if we serve assets from another domain ([discord discussion](https://discord.com/channels/277897135515762698/1255782490862387360/1276735130748063764)).
@@ -61,21 +61,25 @@ These assets will be semi-automatically mapped to the corresponding skill later 
 ## 2. Declaring Job Logic
 `src/Game/` is the folder where all the game-related magic happens. Let's take a look inside.
 
-Before you write any substantive code, you will first be declaring a metric ton of constants in `src/Game/Common.ts` and `src/Game/Jobs/`. Well, not "metric" since Eorzea uses yalms and onzes and whatever, but you get the point.
+Before you write any substantive code, you will first be declaring a metric ton of data in `src/Game/Data/Jobs/JOB_NAME.ts`, `src/Game/Common.ts` and `src/Game/Jobs/`. Well, not "metric" since Eorzea uses yalms and onzes and whatever, but you get the point.
 
-[`src/Game/Common.ts`](https://github.com/xivintheshell/xivintheshell/blob/main/src/Game/Common.ts) is home to a litany of constant declarations. The ones we're interested in are `SkillName`, `BuffType`, and `ResourceType`. Members of these enums are essentially used as type-checked lookup keys; we'll be declaring actual information (like skill effects and buff durations) later on. The delcarations for all these enums are split across the `Game/Constants` folder for readability, but you should add your declarations to these const objects so they can be accessed throughout the codebase.
+The majority of the data a job needs to define will be housed in it's `JOB_NAME.ts` file under `src/Game/Data/Jobs`. This consists of size different `Record` objects that define the various kinds of data a job needs:
+- <JOB>_ACTIONS: The actions a job can take (ie. GCDs and oGCDs)
+- <JOB>_COOLDOWNS: Cooldown tracking objects for any actions that have a cooldown other than the GCD
+- <JOB>_GAUGES: The job's gauge resources (ie. Polyglot, Esprit, Paint, etc.)
+- <JOB>_STATUSES: The status effects the job's actions can apply (personal and party damage buffs, proc statuses, shields, damage over time effects, etc.)
+- <JOB>_TRACKERS: Internal trackers to help implement job logic (Combo states, for example)
+- <JOB>_TRAITS: Traits that may impact job logic (ie. traits that upgrade actions to improved versions, affect potencies, or modify cooldowns)
 
-_`SkillName`_: Add skills with their in-game names here, ensuring that these match the asset paths you declared in `src/Components/Asset/Skills`. `Tincture` and `Sprint`, and role actions should already be present here.
+By convention, keys within each record should be in ALL_CAPS, with the exception of cooldowns with are prefixed with 'cd_'. These keys are how you'll refer to these data elsewhere in your job's implementation. Each object should have at least a `name` property that defines the English display name of that action, cooldown, or resource (cooldowns should be formatted as "cd_CooldownName"). The remainder of the required properties varies by data type. Take a look at other job's data and the interfaces for guidance on what to include here. Your editor's intellisense should also give you a hand.
+
+[`src/Game/Common.ts`](https://github.com/xivintheshell/xivintheshell/blob/main/src/Game/Common.ts) contains one major remaining type declaration. Members of these enums are essentially used as type-checked lookup keys; we'll be declaring actual information (like skill effects and buff durations) later on. The delcarations for all these enums are split across the `Game/Constants` folder for readability, but you should add your declarations to these const objects so they can be accessed throughout the codebase.
 
 _`BuffType`_: If you have any buffs that you want to have highlighted in the timeline display, then add a member to your class's `BuffType` with the appropriate name. Party-wide raid buffs are already added here. For example, BLM has `Ley Lines` and `Tincture` present, so spells snapshotted under those buffs will have colored underlines, and mousing over a skill will show that those buffs are active:
 
 > ![image](https://github.com/user-attachments/assets/56e9a11f-ef93-4b9a-a274-46d20493a469)
 
-_`ResourceType`_: Add any job gauge elements, buffs/debuffs, and cooldowns to the `ResourceType` enum for your job (including repeating any that were already added to `BuffType`). This includes any items that you want displayed on the buff bar and job gauge, as well as any secret internal state that you want for other nefarious ends.
-
-_`CooldownType`_: Add cooldown timers for any ability recasts (except the GCD) to the `CooldownType` enum for your job, following the convention of `cd_CooldownName`. These are treated internally as a special `ResourceType`, so make sure their names do not overlap with those of any resources.
-
-To summarize: Declare the enums for your job within the appropriate file in `src/Game/Constants` (like `BLMSkillName`, `BLMResourceType`, and `BLMCooldownType`), then add them to the merged enum and type declarations in `src/Game/Common.ts` (`SkillName`, `ResourceType`, and `CooldownType`). Declare any buffs you want to highlight on the timeline display in the `BuffType` enum in `src/Game/Common.ts`.
+To summarize: Declare the data for your job within the appropriate file in `src/Game/Data/Jobs`. Declare any buffs you want to highlight on the timeline display in the `BuffType` enum in `src/Game/Common.ts`.
 
 ### Describing Properties for Buffs and Resources
 Create a file under `src/Game/Jobs/` with your job's tri-code (like [`src/Game/Jobs/PCT.ts`](https://github.com/xivintheshell/xivintheshell/blob/main/src/Game/Jobs/PCT.ts)) to get started.
@@ -85,7 +89,7 @@ We'll be making use of the `makeResource` function here:
 ```ts
 function makeResource(
     job: ShellJob,          // The job you're writing
-    rsc: ResourceType,      // The ResourceType enum member you declared in the last step
+    rsc: ResourceKey,       // A key in the JOB STATUSES, GAUGES, or TRACKERS objects you filled out in the last step
     maxValue: number,       // The maximum value of the resource at level cap
     params: {
         default?: number,   // The amount of the resource at the start of a fight (defaults to 0)
@@ -94,14 +98,14 @@ function makeResource(
 )
 ```
 
-Any resources declared via this function will automatically be initalized to `GameState.resources`. We strongly recommend making a helper function (like `makeBLMResource` that just calls `makeResource(ShellJob.BLM, ...)`) to avoid extra typing. You'll use this function for job gauge elements, buffs, and combo trackers alike; we'll determine how they're displayed to users later on.
+Any resources declared via this function will automatically be initalized to `GameState.resources`. We strongly recommend making a helper function (like `makeBLMResource` that just calls `makeResource("BLM", ...)`) to avoid extra typing. You'll use this function for job gauge elements, buffs, and combo trackers alike; we'll determine how they're displayed to users later on.
 
 ***
 
 #### Gauge example: Astral Soul
 A BLM's Astral Soul gauge starts at 0 every time they enter a fire phase, gaining stacks when certain spells are cast.
 ```
-makeBLMResource(ResourceType.AstralSoul, 6);
+makeBLMResource("ASTRAL_SOUL", 6);
 ```
 And that's it! It's really that simple. We'll deal with the logic of manipulating this gauge when we declare skills.
 
@@ -110,7 +114,7 @@ And that's it! It's really that simple. We'll deal with the logic of manipulatin
 #### Buff example: Triplecast
 Using Triplecast applies a 3-stack buff to the BLM that lasts for 15.7 seconds. Although the official tooltip claims its duration to be 15 seconds, empirical measurements consistently find its duration to be longer.
 ```
-makeBLMResource(ResourceType.Triplecast, 3, {timeout: 15.7});
+makeBLMResource("TRIPLECAST", 3, {timeout: 15.7});
 ```
 Once again pretty painless. Note that most in-game buffs have durations longer than that stated in the tooltip; whether or not you need to put in the effort to find the more precise value is up to you and largely depends on the buff in question.
 
@@ -120,9 +124,9 @@ Once again pretty painless. Note that most in-game buffs have durations longer t
 RDM has three combo trees: the melee combo (Riposte -> Zwerchhau -> Redoublement and their enchanted variants), the finisher combo (Verholy/Verflare -> Scorch -> Resolution), and the AoE combo (Moulinets). We declare three distinct resources to track progress through each combo.
 
 ```
-makeRDMResource(ResourceType.RDMMeleeCounter, 2, {timeout: 30});
-makeRDMResource(ResourceType.RDMFinisherCounter, 2, {timeout: 30});
-makeRDMResource(ResourceType.RDMAoECounter, 2, {timeout: 30});
+makeRDMResource("RDM_MELEE_COUNTER", 2, {timeout: 30});
+makeRDMResource("RDM_FINISHER_COUNTER", 2, {timeout: 30});
+makeRDMResource("RDM_AOE_COUNTER", 2, {timeout: 30});
 ```
 
 Note that combos are treated the same as any other resource with a timeout. Though RDM's combo actions all break each other, the generic nature of this implementation helps facilitate job-specific behaviors like having multiple active combo trees, and adding on-hit effects that only occur when combo'd--we will discuss how to implement these later on.
@@ -139,20 +143,20 @@ Timer-based recurring events (including DoT effects) are handled by the `registe
 ```
 [
 	{
-		reportName: localizeResourceType(ResourceType.Stormbite),
+		reportName: localizeResourceType("STORMBITE"),
 		groupedDots: [
 			{
-				dotName: ResourceType.Stormbite,
-				appliedBy: [SkillName.Stormbite, SkillName.IronJaws],
+				dotName: "STORMBITE",
+				appliedBy: ["STORMBITE", "IRON_JAWS"],
 			},
 		],
 	},
 	{
-		reportName: localizeResourceType(ResourceType.CausticBite),
+		reportName: localizeResourceType("CAUSTIC_BITE"),
 		groupedDots: [
 			{
-				dotName: ResourceType.CausticBite,
-				appliedBy: [SkillName.CausticBite, SkillName.IronJaws],
+				dotName: "CAUSTIC_BITE",
+				appliedBy: ["CAUSTIC_BITE", "IRON_JAWS"],
 			},
 		],
 	},
@@ -169,13 +173,13 @@ let recurringPolyglotGain = (rsc: Resource) => {
         rsc.gain(1);
     }
     this.resources.addResourceEvent({
-        rscType: ResourceType.Polyglot,
+        rscType: "POLYGLOT",
         name: "gain polyglot if currently has enochian",
         delay: 30,
         fnOnRsc: recurringPolyglotGain
     });
 };
-recurringPolyglotGain(this.resources.get(ResourceType.Polyglot));
+recurringPolyglotGain(this.resources.get("POLYGLOT"));
 ```
 
 #### Accessing gauges and timer durations
@@ -188,28 +192,28 @@ Here are a few pre-defined `GameState` helper functions you may find useful:
 ***
 
 ```ts
-function hasResourceAvailable(rscType: ResourceType, atLeast?: number): boolean
+function hasResourceAvailable(rscType: ResourceKey, atLeast?: number): boolean
 ```
 Checks if `rscType` has at least `atLeast ?? 1` stacks available.
 
 ***
 
 ```ts
-function enqueueResourceDrop(rscType: ResourceType, delay?: number, toConsume?: number)
+function enqueueResourceDrop(rscType: ResourceKey, delay?: number, toConsume?: number)
 ```
 Starts a timer that will consume `toConsume` (or all available if unspecified) stacks of `rscType` after `delay` seconds, automatically canceling any existing timers on the resource. If `delay` is unspecified, then the method will try to determine the timeout from its `makeResource` declaration.
 
 ***
 
 ```ts
-function tryConsumeResource(rscType: ResourceType, consumeAll: boolean = false)
+function tryConsumeResource(rscType: ResourceKey, consumeAll: boolean = false)
 ```
 Attempts to consume a single stack of the resource, canceling its drop timer if the resource reaches 0 stacks. When `consumeAll` is set, this will instead try to consume all remaining stacks.
 
 ***
 
 ```ts
-function setComboState(rscType: ResourceType, newValue: number)
+function setComboState(rscType: ResourceKey, newValue: number)
 ```
 Attempts to set a resource representing a combo counter to the specified value, and resets its timer to 30 seconds. If `newValue` is 0, existing timers are canceled and no new timer is set.
 
@@ -222,11 +226,11 @@ All skills should be declared through the `makeSpell`/`makeWeaponskill` and `mak
 
 ```ts
 type SkillAutoReplace = {
-    trait: TraitName,
-    otherSkill: SkillName,
+    trait: TraitKey,
+    otherSkill: ActionKey,
 }
 type ConditionalSkillReplace<T extends GameState> = {
-    newSkill: SkillName,
+    newSkill: ActionKey,
     condition: (state: Readonly<T>) => boolean,
 }
 type ResourceCalculationFn<T> = (state: Readonly<T>) => number;
@@ -236,7 +240,7 @@ type PotencyModifierFn<T> = (state: Readonly<T>) => PotencyModifier[];
 
 function makeSpell<T extends GameState>(
     jobs: ShellJob | ShellJob[],
-    name: SkillName,
+    name: ActionKey,
     unlockLevel: number,
     params: Partial<{
 	assetPath: string;
@@ -250,7 +254,7 @@ function makeSpell<T extends GameState>(
 	recastTime: number | ResourceCalculationFn<T>;
 	animationLock: number | ResourceCalculationFn<T>;
 	manaCost: number | ResourceCalculationFn<T>;
-	potency: number | ResourceCalculationFn<T> | Array<[TraitName, number]>;
+	potency: number | ResourceCalculationFn<T> | Array<[TraitKey, number]>;
 	jobPotencyModifiers: PotencyModifierFn<T>;
 	applicationDelay: number;
 	validateAttempt: StatePredicate<T>;
@@ -265,10 +269,10 @@ function makeSpell<T extends GameState>(
 Here's a breakdown of the parameters:
 - Mandatory for all skills:
     - `jobs`: The job you're currently writing, or a list of jobs if this is a role action.
-    - `name`: The name of the skill.
+    - `name`: The key of the skill.
     - `unlockLevel`: The level where this skil is first unlocked (consult the official job guide for help). This is used for level syncing; when starting out feel free to just set it to the level cap and come back to it later.
 - Cosmetic hotbar display properties:
-    - `assetPath`: The path to the skill's PNG icon, relative to `src/Components/Assets`. If left unspecified, this is inferred from the job and skill name.
+    - `assetPath`: The path to the skill's PNG icon, relative to `src/Components/Assets`. If left unspecified, this is inferred from the job and skill name (note that this is the English `name` property of the action, not the key).
     - `autoUpgrade`/`autoDowngrade`: Ability replacements when level syncing up/down, like High Fire II vs. Fire II and High Thunder vs. Thunder IV on BLM. If one of these fields is specified for a skill, the hotbar (and any line presets) will automatically replace the skill with the appropriate upgraded/downgraded version.
     - `replaceIf`: Hotbar replacements that occur when certain conditions on the current game state are true, such as PCT's filler GCD changing between Fire in Red/Aero in Green/Water in Blue. These replacements will also be applied to preset lines and imports.
     - `startOnHotbar`: Whether or not a skill should start on the hotbar (defaults to true). Set this to false if the skill is only displayed as a replacement of another skill's hotbar slot, like Paradox on BLM or Aero in Green/Water in Blue on PCT.
@@ -291,7 +295,7 @@ Here's a breakdown of the parameters:
 
 As with resource declarations, it is highly recommended that you make a helper function like `makeGCD_BLM` that calls `makeSpell`/`makeWeaponskill` with common parameters like the job and cast/recast formulae (accessible via `state.config.adjustedCastTime` and `state.config.adjustedGCD`.
 
-`makeAbility` (used for oGCDs) functions very similarly, with a few additional parameters. In particular, the `cooldown` argument that determines the recast of the ability, and the corresponding `ResourceType` object for the cooldown.
+`makeAbility` (used for oGCDs) functions very similarly, with a few additional parameters. In particular, the `cooldown` argument that determines the recast of the ability, and the corresponding `CooldownKey` for the cooldown.
 
 Be sure to make liberal use of the helper functions mentioned above in "Accessing gauge and job durations;" your life will be a lot easier for it.
 
@@ -300,8 +304,8 @@ _Tip_: Functions like `jobPotencyModifiers` and `validateAttempt` are always cal
 ### Should I put special logic in my `makeGCD_JOB` function, or in each skill's declaration?
 
 Suppose you want to encode some common behavior for a job that has certain edge cases, such as spending Swiftcast to make a spell instant, but ensuring it's not consumed for spells that are inherently instant-cast. You can approach this in one of two ways:
-1. Expose `isInstantFn` in your job's `makeGCD_JOB` function, and force each relevant GCD declaration to check `state.hasResource(ResourceType.Swiftcast)` and consume the Swiftcast buff on confirmation, or
-2. Define `isInstantFn` entirely within `makeGCD_JOB`'s body, and add an if/else tree that checks the `SkillName` and relevant resources.
+1. Expose `isInstantFn` in your job's `makeGCD_JOB` function, and force each relevant GCD declaration to check `state.hasResource("SWIFTCAST")` and consume the Swiftcast buff on confirmation, or
+2. Define `isInstantFn` entirely within `makeGCD_JOB`'s body, and add an if/else tree that checks the `ActionKey` and relevant resources.
 
 All three implemented casters (BLM, RDM, PCT) pick the second option because it requires less code to be written; the behavior of BLM's Triplecast and RDM's Dualcast are also declared entirely within their respective `makeGCD_JOB` functions. Take this excerpt from `makeSpell_RDM`, which handles several pieces of logic on spell confirmation:
 
@@ -335,59 +339,59 @@ Combo actions usually have increased potency if performed as a combo. This can b
 ```ts
 class RDMState extends GameState {
     // ... rest of class omitted
-    processComboStatus(skill: SkillName) {
-        const meleeComboCounter = this.resources.get(ResourceType.RDMMeleeCounter).availableAmount();
+    processComboStatus(skill: ActionKey) {
+        const meleeComboCounter = this.resources.get("RDM_MELEE_COUNTER").availableAmount();
         // 3-element array of melee, finisher, aoe
         let counters: number[];
-        if (skill === SkillName.EnchantedRiposte) {
+        if (skill === "ENCHANTED_RIPOSTE") {
             // First combo tree: Riposte -> Zwerchhau -> Redoublement
             counters = [1, 0, 0];
-        } else if (skill === SkillName.EnchantedZwerchhau) {
+        } else if (skill === "ENCHANTED_ZWERCHHAU") {
             // If the skill was not combo'd, then keep the combo counter at 0
             counters = [meleeComboCounter === 1 ? 2: 0, 0, 0];
-        } else if (skill === SkillName.EnchantedRedoublement) {
+        } else if (skill === "ENCHANTED_REDOUBLEMENT") {
             counters = [0, 0, 0];
-        } else if (skill === SkillName.Verholy || skill === SkillName.Verflare) {
+        } else if (skill === "VERHOLY" || skill === "VERFLARE") {
             // Second combo tree: Verholy/Verflare -> Scorch -> Resolution
             counters = [0, 1, 0];
-        } else if (skill === SkillName.Scorch) {
+        } else if (skill === "SCORCH") {
             counters = [0, 2, 0];
-        } else if (skill === SkillName.Resolution) {
+        } else if (skill === "RESOLUTION") {
             counters = [0, 0, 0];
-        } else if (skill === SkillName.EnchantedMoulinet) {
+        } else if (skill === "ENCHANTED_MOULINET") {
             // Third combo tree: Moulinet -> Moulinet Deux -> Molinet Trois
             counters = [0, 0, 1];
-        } else if (skill === SkillName.EnchantedMoulinet2) {
+        } else if (skill === "ENCHANTED_MOULINET_II") {
             // no need to check aoe combo status (was already validated before skill usage)
             counters = [0, 0, 2];
-        } else if (skill === SkillName.EnchantedMoulinet3) {
+        } else if (skill === "ENCHANTED_MOULINET_III") {
             counters = [0, 0, 0];
         } else {
             // Non-combo abilities should cancel all combos
             counters = [0, 0, 0]
         }
-        if (skill === SkillName.EnchantedReprise) {
+        if (skill === "ENCHANTED_REPRISE") {
             // Enchanted Reprise does not touch existing combo timers
             // Otherwise, advance the newly computed combo counters
-            this.setComboState(ResourceType.RDMMeleeCounter, counters[0]);
-            this.setComboState(ResourceType.RDMFinisherCounter, counters[1]);
-            this.setComboState(ResourceType.RDMAoECounter, counters[2]);
+            this.setComboState("RDM_MELEE_COUNTER", counters[0]);
+            this.setComboState("RDM_FINISHER_COUNTER", counters[1]);
+            this.setComboState("RDM_AOE_COUNTER", counters[2]);
         }
     }
     // ... rest of class omitted
 }
 
-const makeMeleeGCD = (name: SkillName, unlockLevel: number, params: {
-    potency: number | Array<[TraitName, number]>,
+const makeMeleeGCD = (name: ActionKey, unlockLevel: number, params: {
+    potency: number | Array<[TraitKey, number]>,
     combo?: {
-        potency: number | Array<[TraitName, number]>,
-        resource: ResourceType,
+        potency: number | Array<[TraitKey, number]>,
+        resource: ResourceKey,
         resourceValue: number,
     },
     ... // etc.
 }): Weaponskill<RDMState> => {
     // Un-enchanted melee hits are not magic damage
-    const isPhysical = !name.toString().startsWith("Enchanted");
+    const isPhysical = !name.toString().startsWith("ENCHANTED");
     const onConfirm: EffectFn<RDMState> = combineEffects(
         (state) => state.processManafic(),
         params.onConfirm ?? NO_EFFECT,
@@ -403,10 +407,10 @@ const makeMeleeGCD = (name: SkillName, unlockLevel: number, params: {
                 mods.push(makeComboModifier(getBasePotency(state, params.combo.potency) - getBasePotency(state, params.potency)));
             }
             if (!isPhysical) {
-                if (state.hasResourceAvailable(ResourceType.Embolden)) {
+                if (state.hasResourceAvailable("EMBOLDEN")) {
                     mods.push(Modifiers.EmboldenMagic);
                 }
-                if (state.hasResourceAvailable(ResourceType.Manafication)) {
+                if (state.hasResourceAvailable("MANAFICATION")) {
                     mods.push(Modifiers.Manafication);
                 }
             }
@@ -437,9 +441,17 @@ Create a file under `src/Components/Jobs` with your job's tri-code, like `src/Co
 
 At the top of the file, declare a list of `ResourceType` buffs/debuffs for which you need icon images, and call `registerBuffIcon` on each member. If a buff's image has more than 1 stack, append the number as a string to the relevant `ResourceType`.
 
+At the top of the file, add the following code snippet to register all of your jobs status effect icons, replacing `JOB` with the tri-code of the job you're implementing:
+
+```ts
+(Object.keys(JOB_STATUSES) as JOBResourceKey[]).forEach((buff) =>
+    registerBuffIcon(buff, `JOB/${RESOURCES[buff].name}.png`),
+);
+```
+
 Now, for the meat and bones: declare a class `JOBStatusPropsGenerator extends StatusPropsGenerator<JOBState>`. This will be responsible for determining how buffs, debuffs, and the job gauge is displayed. This class requires you to implement three functions: `jobSpecificOtherTargetedBuffViewProps`, `jobSpecificSelfTargetedBuffViewProps`, and `jobSpecificResourceViewProps`; each function returns an array of objects that determine how to render the resources of `this.state`. Let's look in more detail at the types returned by these functions:
 
-- `BuffProp[]`: For the specified `ResourceType`, displays the number of current stacks and time remaining. If the buff is indefinite and does not expire on a timer, leave `timeRemaining` undefined. Use `this.state.resources.get(rscType).availableAmount()` to determine remaining stacks, and `this.state.resources.timeTillReady(rscType)` to determine remaining duration.
+- `BuffProp[]`: For the specified `ResourceKey`, displays the number of current stacks and time remaining. If the buff is indefinite and does not expire on a timer, leave `timeRemaining` undefined. Use `this.state.resources.get(rscType).availableAmount()` to determine remaining stacks, and `this.state.resources.timeTillReady(rscType)` to determine remaining duration.
 - `ResourceDisplayProps[]`: Displays job gauge elements. XIV in the Shell provides a few pre-defined types of gauges:
     - `ResourceBarProps`: A continuous-appearing bar that fills from left to right.
     - `ResourceCounterProps`: A counter that fills in a circle for each available stack of a resource, with empty circles representing remaining stacks to be gained.
@@ -448,11 +460,15 @@ Now, for the meat and bones: declare a class `JOBStatusPropsGenerator extends St
 _Tip_: You do not need to add buffs for general actions (notably Sprint, Tincture, and buffs from role actions)--these are added automatically for you.
 
 ## 5. Gluing it All Together
-Now, to make all your hard work actually show up. Open `src/Controller/Controller.ts` and import your `JOBState` and `JOBStatusPropsGenerator` classes at the top of the file.
+Now, to make all your hard work actually show up. Go back to your `src/Game/Jobs/JOB.ts` file and add the following snippet to specify the `StatusPropsGenerator` class you just created as the generator for your job:
 
-Modify the `newGameState` function to return the appropriate state when `config.job` is set to your job.
+```ts
+override get statusPropsGenerator(): StatusPropsGenerator<JOBState> {
+    return new JOBStatusPropsGenerator(this);
+}
+```
 
-Modify the `propsGenerator` variable in `updateStatusDisplay` to return your `StatusPropsGenerator` class when `game.job` is set to your job.
+Finally, open `src/Game/Data/index.ts` and add a new case to the switch statement in `getGameState` to return your job's `JOBState` class when `config.job` is set to your job.
 
 If all went well, everything should work, congrats! If things did not go well, things won't work! If you encounter an error you can't track down, feel free to ask in our [support thread](https://discord.com/channels/277897135515762698/1308820073976168448) in the Balance (you'll need the "Misc. Support" role).
 
@@ -470,14 +486,14 @@ Buff highlights in the timeline window (the little rectangles displayed below ab
 
 ```ts
 override jobSpecificAddDamageBuffCovers(node: ActionNode, _skill: Skill<PlayerState>): void {
-	if (this.hasResourceAvailable(ResourceType.StarryMuse)) {
+	if (this.hasResourceAvailable("STARRY_MUSE")) {
 		node.addBuff(BuffType.StarryMuse);
 	}
 }
 
 override jobSpecificAddSpeedBuffCovers(node: ActionNode, skill: Skill<PlayerState>): void {
 	if (
-		this.hasResourceAvailable(ResourceType.Inspiration) &&
+		this.hasResourceAvailable("INSPIRATION") &&
 		HYPERPHANTASIA_SKILLS.includes(skill.name)
 	) {
 		node.addBuff(BuffType.Hyperphantasia);
@@ -516,14 +532,12 @@ At the end of it all, a PR for a fully-supported job (including level sync, whic
     │   ├── Common.ts
     │   └── Controller.ts
     └── Game
-        ├── Common.ts
-        ├── Constants
-        │   └── $YOUR_JOB.ts
-        ├── Jobs
-        │   ├── $YOUR_JOB.ts
-        │   └── RoleActions.ts
-        ├── Potency.ts
-        └── Traits.ts
+        ├── Data
+        │   ├── index.ts
+        │   └── Jobs
+        │       └── $YOUR_JOB.ts
+        └── Jobs
+            └── $YOUR_JOB.ts
 ```
 
 # Testing
@@ -569,12 +583,12 @@ If you ever have questions about game mechanics, try asking around in the FFXIV 
 ## Maintaining a job implementation
 FFXIV in the Shell doesn't have any sort of SLA or formal contributor agreement, and in general we expect contributors that add new jobs to be primarily responsible for making fixes/changes for their jobs. Please keep in mind that we (the core devs behind FFXIV in the Shell) maintain this site entirely as a passion project, and we have full-time jobs and lives outside of FFXIV: we try our best to be available and respond to questions/bug reports quickly, but this project is not anybody's #1 priority. If you become a job maintainer, try your best to make these expectations clear to those users for yourself.
 
-As mentioned earlier, we highly recommend adding your job to the `TEST_JOBS` list in `src/Controller/Common.ts` for at least a week so you can iron out bugs. Like any other software, no code survives first contact with real users. Please direct users to our [support channel](https://discord.com/channels/277897135515762698/1307922201726685236) in The Balance for centralized bug reports.
+As mentioned earlier, we highly recommend leaving the `ImplementationLevel` of your job as `"TESTING"` for at least a week so you can iron out bugs. Like any other software, no code survives first contact with real users. Please direct users to our [support channel](https://discord.com/channels/277897135515762698/1307922201726685236) in The Balance for centralized bug reports.
 
 # Miscellaneous
 ## Implementing additional job features
 ### Level syncing and traits
-The `potency` field of the `useSpell`/`useWeaponskill`/`useAbility` skill constructors can take an array of `[TraitName, number]` pairs, used to denote potency values after the corresponding trait is applied. The simulation loop automatically determines the correct potency value given the level of the simulated config. As an emergency escape hatch, you can also specify potency as a function of the current game state, though this should be avoided for readability.
+The `potency` field of the `useSpell`/`useWeaponskill`/`useAbility` skill constructors can take an array of `[TraitKey, number]` pairs, used to denote potency values after the corresponding trait is applied. The simulation loop automatically determines the correct potency value given the level of the simulated config. As an emergency escape hatch, you can also specify potency as a function of the current game state, though this should be avoided for readability.
 
 ### Animation locks
 The default animation lock for all actions is configurable by users, and set to 0.7s by default. You can customize the animation lock for specific skills with the `animationLock` parameter, though this value cannot be changed by users.
@@ -594,8 +608,8 @@ As with combo status, positionals are not given any special treatment in a skill
 For example, SAM implements positional potencies with the extra `positional` argument in the `makeGCD_SAM` constructor:
 ```
 positional?: {
-	potency: number | Array<[TraitName, number]>;
-	comboPotency: number | Array<[TraitName, number]>;
+	potency: number | Array<[TraitKey, number]>;
+	comboPotency: number | Array<[TraitKey, number]>;
 	location: "flank" | "rear";
 };
 ```
@@ -603,7 +617,7 @@ positional?: {
 This is accessed as follows in the `jobPotencyModifiers` function:
 ```
 const jobPotencyModifiers = (state: Readonly<SAMState>) => {
-	const mods: PotencyModifier[] = state.hasResourceAvailable(ResourceType.Fugetsu)
+	const mods: PotencyModifier[] = state.hasResourceAvailable("FUGETSU")
 		? [state.getFugetsuModifier()]
 		: [];
 	if (params.jobPotencyModifiers) {
@@ -611,11 +625,11 @@ const jobPotencyModifiers = (state: Readonly<SAMState>) => {
 	}
 	const hitPositional =
 		params.positional &&
-		(state.hasResourceAvailable(ResourceType.TrueNorth) ||
+		(state.hasResourceAvailable("TRUE_NORTH") ||
 			(params.positional.location === "flank" &&
-				state.hasResourceAvailable(ResourceType.FlankPositional)) ||
+				state.hasResourceAvailable("FLANK_POSITIONAL")) ||
 			(params.positional.location === "rear" &&
-				state.hasResourceAvailable(ResourceType.RearPositional)));
+				state.hasResourceAvailable("REAR_POSITIONAL")));
 	if (params.combo && state.checkCombo(params.combo.resource)) {
 		mods.push(
 			makeComboModifier(
@@ -684,7 +698,7 @@ let buffCollection: JSX.Element[] = [];
 buffInfos.forEach(info => {
     // prevent starry from being selectable if we're the pictomancer
     const activeJob = controller.getActiveJob();
-    if (!(activeJob === ShellJob.PCT && info.name === BuffType.StarryMuse)
+    if (!(activeJob === "PCT" && info.name === BuffType.StarryMuse)
         && !(activeJob === ShellJob.RDM && info.name === BuffType.Embolden)
     ) {
         buffCollection.push(<option key={info.name} value={info.name}>{localizeBuffType(info.name)}</option>)
@@ -695,7 +709,7 @@ buffInfos.forEach(info => {
 ### Preventing buffs from being clicked off
 Users can click on a buff's icon to disable it, as they can in game. Some buffs (especially area buffs like Ley Lines) are toggleable, and instead of disappearing, are greyed out and can be reactivated by clicking its icon again.
 
-This behavior is controlled in `GameState::requestToggleBuff` in `src/Game/GameState.ts`. If your buff cannot be clicked off in-game, or if the buff should be toggled, follow the examples of existing buffs and add your `ResourceType` object to the relevant if-statement.
+This behavior is controlled in `GameState::requestToggleBuff` in `src/Game/GameState.ts`. If your buff cannot be clicked off in-game, or if the buff should be toggled, you can indicate this by setting the `mayNotBeCanceled` or `mayBeToggled` properties in the `JOB_STATUSES` data definition. If there is special behavior for your buff, like for SAM's Meditate, follow the examples of existing buffs and add your `ResourceKey` to the relevant if-statement.
 
 ## Other XIV in the Shell features
 ### Raising xivanalysis-style warnings
@@ -739,10 +753,10 @@ The following game features are not currently supported by FFXIV in the Shell.
 
 ## Evaluation of Unimplemented Jobs
 My (shanzhe's) quick, vibes-based evaluation of how hard it would be to implement other jobs in the Shell. I have all jobs at level cap but I really only play casters, tanks, and healers, so take these with a grain of salt.
-- DRK: Fray is a pet and has weird modifiers; Salted Earth needs to be modeled as a DoT
-- GNB: straightforward; only weird thing is having 2 DoTs, which thanks to recent changes can be done easily
+- DRK: Fray is a pet and has weird modifiers; Salted Earth needs to be modeled as a DoT (This last should be accommodated by the core DoT handling now)
 - PLD: straightforward unless we want to model oath gauge
 - All healers: easy, unless we want to be accurate about SCH pet jank
+  - Akairyu's note: Healing potencies in addition to damage potencies is turning out to be a headache. Might be better to wait on any others of these until I have Sage done...
 - DRG: easy
 - MNK: easy, except for chakra generation under brotherhood (could just assume nothing is generated by party members, or add an RNG to simulate it)
 - NIN: easy except for pet potency, mudras might need some special handling since we don't account for "non-spell/weaponskill abilities that roll the GCD" currently (Akairyu - can start from the Dance Step actions in DNC and go from there, they should be somewhat similar)
