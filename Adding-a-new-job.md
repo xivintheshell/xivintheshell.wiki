@@ -468,7 +468,7 @@ override get statusPropsGenerator(): StatusPropsGenerator<JOBState> {
 }
 ```
 
-Finally, open `src/Game/Data/index.ts` and add a new case to the switch statement in `getGameState` to return your job's `JOBState` class when `config.job` is set to your job.
+Finally, open `src/Game/Jobs/index.ts` and add a new case to the switch statement in `getGameState` to return your job's `JOBState` class when `config.job` is set to your job.
 
 If all went well, everything should work, congrats! If things did not go well, things won't work! If you encounter an error you can't track down, feel free to ask in our [support thread](https://discord.com/channels/277897135515762698/1308820073976168448) in the Balance (you'll need the "Misc. Support" role).
 
