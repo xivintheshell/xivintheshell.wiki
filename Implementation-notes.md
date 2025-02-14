@@ -35,12 +35,14 @@ Queen's punches and Wildfire are both treated as pseudo DoT effects for the purp
 
 Despite being the simplest job to pilot in-game, SMN is not the simplest job to model because of the menace of FFXIV's pet AI. Pet weirdness is split into three categories:
 1. Pet potency modifiers
+
 From the Balance's ["Summary of known pet scaling" sheet](https://docs.google.com/spreadsheets/d/1Yt7Px7VHuKG1eJR9CRKs3RpvcR5IZKAAA3xjekvv0LY/edit?gid=0#gid=0):
 > Pets use regular damage and healing formulas but with different parameters than the player character. They do not receive party bonus, They copy main stat gains the player receives from gear and potions but have their own base main stat.
 
 In short, damaging actions performed by pets (primal/egi summons, demi auto-attacks, and enkindles) deal damage lower than their tooltip potency would imply. Per the spreadsheet, with the full 5% party bonus, SMN's pet actions do about 80% of the listed potency. This is reflected in our codebase with the `Modifiers.SmnPet` constant.
 
 2. Summon attacks
+
 When a primal "summon" ability is used, the relevant primal/egi will appear, cast a damaging spell on the boss, and leave. Until it leaves the field, the player is locked out of other "summon" actions, as well as Radiant Aegis (which is cast by the carbuncle). These lockouts vary slightly in duration (and at lvl 80 and below can be affected by the player's distance to the boss); we choose to use averaged values instead ([source](https://discord.com/channels/277897135515762698/277968477233479680/1332867750640750602)).
 
 Summoning a primal involves three different delays:
@@ -51,6 +53,7 @@ Summoning a primal involves three different delays:
 In xivintheshell, (1) and (3) are enqueued simultaneously when the corresponding button is pressed, and (2) is enqueued once the summon delay has elapsed. These abilities generate special potency events in the timeline that have the name of the corresponding primal attack (e.g. "Inferno" rather than "Summon Ifrit II"), though they will still be attributed to the summon ability in the damage table aggregation.
 
 3. Auto-attacks and queued pet actions
+
 When a demi-primal (Bahamut, Phoenix, or Solar Bahamut) is summoned, it will take the field and perform up to 5 auto-attacks before the timer expires and the summon leaves. The summoned demi-primal is also responsible for performing "enkindle" actions (Akh Morn, Revelation, or Exodus, respectively), and these actions are highly likely to not apply if the button is pressed in the last weave window of the summon timer.
 
 In-game, pets appear to maintain an internal "queue" of actions, and the player pressing an "enkindle" button will add the corresponding ability to the queue. Per SMN mentor Hauffen, the interval between demi autos is usually 3.16 seconds, but is sometimes shorter for reasons that are not fully understood; enkindle actions appear to temporarily pause the auto timer, but the position of the enkindle execution in the queue is not fully consistent. ([source](https://discord.com/channels/277897135515762698/277968477233479680/1331536933230350368)). The canonical SMN rotation spreadsheets assume pet abilities are used immediately for simplicity.
