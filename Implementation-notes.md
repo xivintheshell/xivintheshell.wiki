@@ -65,12 +65,14 @@ Though we would love to fully model the intricacies of pet AI, it would serve us
 Most of the research for this section was done by Sterling Sylva (@namm100) when implementing PLD in the Shell.
 
 For ease of use, XIV in the Shell diverges slightly from the strict in-game behavior of automatic auto-attack behavior. Auto-attack timers are controlled by a few resources:
-- `AUTOS_ENGAGED`: 1 if auto-attacks are active, 0 if not. Can be toggled by the user, similar to positional buffs.
-- implicit event `"aa event"`: tracks the remaining duration to the end of the auto-attack cooldown.
-- `STORED_AUTO`: 1 if an auto-attack can be performed, 0 if not. This will stay at 1 if the auto-attack cooldown completes while `AUTOS_ENGAGED` is inactive.
+- `AUTOS_ENGAGED`: 1 if the auto-attack timer is active, 0 if not. Can be toggled by the user, similar to positional buffs.
+- implicit event `"aa event"`: tracks the remaining duration to the end of the auto-attack timer.
+- `STORED_AUTO`: 1 if the auto-attack timer has completed but `AUTOS_ENGAGED` is inactive, 0 otherwise. This resource models situations where the player has disengaged from the boss while the auto-attack timer is running, and an auto-attack would happen as soon as they return to melee range. It is "consumed" and set to 0 when `AUTOS_ENGAGED` becomes 1 again, whether by manual toggling `AUTOS_ENGAGED`, or by using a skill or ability that automatically resumes auto-attacks.
 
-Thye `startsAuto` field determines if a skill should begin auto-attacks. In-game, all weaponskills (including Shield Lob) and enemy-affecting oGCDs like Reprisal and Interject begin auto-attack, and Holy Spirit + Confiteor combo spells also automatically trigger autos. When the user toggles auto-attacks off by clicking the buff bar icon, auto-attacks will automatically reactivate after using an ability that resumes autos. To allow for easier management of disengagements, XIV in the Shell does not trigger/resume auto-attacks on spell (Holy Spirit/Confiteor) casts or Shield Lob; to simulate disengagement, users can thus toggle the buff off once to begin the disengagement, use ranged filler abilities without having to toggle auto-attacks on every usage, then have auto-attacks resume automatically with the next melee skill usage or explicit re-toggle.
+Auto-attacks have an application delay of approximately 0.53 seconds; when the auto-attack timer reaches 0, an auto-attack event is enqueued for that amount of time in the future.
 
-Abilities with cast bars will delay the auto timer for the duration of the cast bar (including sps/sks and the slidecast window, but excluding caster tax).
+The `startsAuto` field determines if a skill should begin auto-attacks. In-game, all weaponskills (including Shield Lob) and enemy-affecting oGCDs like Reprisal and Interject begin auto-attack, and Holy Spirit + Confiteor combo spells also automatically trigger autos. When the user toggles auto-attacks off by clicking the buff bar icon, auto-attacks will automatically reactivate after using an ability that resumes autos. To allow for easier management of disengagements, XIV in the Shell does not trigger/resume auto-attacks on spell (Holy Spirit/Confiteor) casts or Shield Lob; to simulate disengagement, users can thus toggle the buff off once to begin the disengagement, use ranged filler abilities without having to toggle auto-attacks on every usage, then have auto-attacks resume automatically with the next melee skill usage or explicit re-toggle.
+
+Actions with cast bars will delay the auto timer for the duration of the cast bar (including sps/sks and the slidecast window, but excluding caster tax).
 
 At the time of writing (5/15/25), we do not currently provide a way to "macro" pull, where the first weaponskill usage is performed with a macro in order to not trigger auto-attacks and delay initial aggro from the boss.
