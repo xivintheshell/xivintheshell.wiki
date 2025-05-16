@@ -44,9 +44,9 @@ Open `src/Game/Data/Jobs.ts` and find the appropriate `Job` role record. Update 
 ## 1. Downloading Assets
 Assets for skill and buff icons are pulled from [xivapi](https://xivapi.com/docs/Icons). We choose to download them and serve them ourselves because the images are fairly small, and we have a sizable userbase in China that may be impacted by the Great Firewall if we serve assets from another domain ([discord discussion](https://discord.com/channels/277897135515762698/1255782490862387360/1276735130748063764)).
 
-You will need to manually comb the icon sets to identify the appropriate icons for your job. At the time of writing (patch 7.05), skill icons are in sets [002000](https://xivapi.com/docs/Icons?set=icons002000) and [003000](https://xivapi.com/docs/Icons?set=icons003000); and buff icons in [010000](https://xivapi.com/docs/Icons?set=icons010000), [012000](https://xivapi.com/docs/Icons?set=icons012000), and [013000](https://xivapi.com/docs/Icons?set=icons013000). Skill icons for skills learned by base classes (not jobs) are found in set [000000](https://xivapi.com/docs/Icons?set=icons000000).
+You will need to manually comb the icon sets to identify the appropriate icons for your job--the [XIV-ID](https://arcanedisgea.github.io/xiv-id/) website lets you search for skills/buffs by name, and can help make this process easier. At the time of writing (patch 7.05), skill icons are in sets 002000 and 003000; and buff icons in 010000, 012000, and 013000. Skill icons for skills learned by base classes (not jobs) are found in set 000000.
 
-Stacking buffs are somewhere between [017000](https://xivapi.com/docs/Icons?set=icons017000), [018000](https://xivapi.com/docs/Icons?set=icons018000), [019000](https://xivapi.com/docs/Icons?set=icons019000), and [200000](https://xivapi.com/docs/Icons?set=icons200000). You may need to look pretty hard to find the desired ones.
+Stacking buffs are somewhere between 017000, 018000, 019000, and 200000. You may need to look pretty hard to find the desired ones.
 
 You can download images manually (either via `curl`/`wget` or by right-click + download from your browser), but you'll have to write a fair amount of boilerplate to make these assets accessible to code. Instead, you should modify `scripts/download_xivapi_icons.sh` script to automatically download and organize them.
 
@@ -163,7 +163,7 @@ Timer-based recurring events (including DoT effects) are handled by the `registe
 ]
 ```
 
-For other recurring events, like a gauge that fills on a timer, override the `jobSpecificRegisterRecurringEvents function. Within this, define a function that calls `this.resources.addResourceEvent`, and set the `fnOnRsc` callback to recursively call this function. You can more or less follow the structure of BLM's `recurringPolyglotGain` function, which gains a stack of `Polyglot` every thirty seconds:
+For other recurring events, like a gauge that fills on a timer, override the `jobSpecificRegisterRecurringEvents` function. Within this, define a function that calls `this.resources.addResourceEvent`, and set the `fnOnRsc` callback to recursively call this function. You can more or less follow the structure of BLM's `recurringPolyglotGain` function, which gains a stack of `Polyglot` every thirty seconds:
 ```ts
 let recurringPolyglotGain = (rsc: Resource) => {
     if (this.hasEnochian()) {
@@ -732,35 +732,17 @@ XIV in the Shell supports importing combat stats from etro.gg and xivgear.app. A
 ### Exporting to Amarantine's Combat Simulator
 XIV in the Shell supports export to [Amarantine's Combat Simulator](https://github.com/Amarantine-xiv/Amas-FF14-Combat-Sim_source/), an open-source DPS simulator used by speeds and optimization groups to calculate distributions for damage and kill times. We provide our own [Google Colab notebook](https://colab.research.google.com/github/zqsz-xiv/xivintheshell-ama-sim-notebook/blob/main/in_the_shell_with_ama_sim.ipynb) to use with the simulator.
 
-All of the timeline's actions and buff markers are automatically exported in the appropriate format, but some additional work may be necessary to match the exact schema expected by the simulator. Moreover, the sim does not support skills like Surecast and Sprint with no damage-related effects, so you may need to filter out such skills in the export process.
+All of the timeline's actions and buff markers are automatically exported in the appropriate format, and Ama's combat sim allows us to encode metadata like character stats in a header. The sim does no input validation and ignores skills like Surecast and Lucid Dreaming that do not directly affect damage.
 
 Exporting is performed by `Controller::getAmaSimCsv` in `src/Controller/Controller.ts`, which includes logic for skill renaming, filtering, and buff applications. You may need to manually test running a timeline through the simulator to determine which skills are valid.
 
-# Unimplemented Game Features
-The following game features are not currently supported by FFXIV in the Shell.
-
-<table>
-<thead><tr>
-<th>Feature</th>
-<th>Implementation Difficulty</th>
-</tr></thead>
-<tbody>
-<tr><td>Pet potencies</td> <td>Requires rewriting math, and some pets (like Living Shadow) use different racial bonuses and stuff. MCH's implementation used a relatively naive 89% multiplier on the stated potency, but we may want to be more detailed for other jobs.</td></tr>
-<tr><td>"Channeled" moves like NIN's TCJ</td> <td>Probably not too hard. And not relevant for NIN anymore!</td></tr>
-<tr><td>Auto-attacks</td> <td>Requires figuring out a fair bit of math, and adding the ability to specify engage/disengage times.</td></tr>
-</tbody>
-</table>
-
 ## Evaluation of Unimplemented Jobs
 My (shanzhe's) quick, vibes-based evaluation of how hard it would be to implement other jobs in the Shell. I have all jobs at level cap but I really only play casters, tanks, and healers, so take these with a grain of salt.
-- DRK: Fray is a pet and has weird modifiers; Salted Earth needs to be modeled as a DoT (This last should be accommodated by the core DoT handling now)
-- PLD: straightforward unless we want to model oath gauge
+- DRK: Fray is a pet and has weird modifiers and needs to mimic certain abilities; Salted Earth needs to be modeled as a DoT (This last should be accommodated by the core DoT handling now)
 - All healers: easy, unless we want to be accurate about SCH pet jank
   - Akairyu's note: Healing potencies in addition to damage potencies is turning out to be a headache. Might be better to wait on any others of these until I have Sage done...
-- DRG: easy
 - MNK: easy, except for chakra generation under brotherhood (could just assume nothing is generated by party members, or add an RNG to simulate it)
 - NIN: easy except for pet potency, mudras might need some special handling since we don't account for "non-spell/weaponskill abilities that roll the GCD" currently (Akairyu - can start from the Dance Step actions in DNC and go from there, they should be somewhat similar)
 - VPR: easy
-- SMN: easy except for pet potencies, which i don't want to think about
 - BLU: don't wanna think about it
 - FSH: maybe
