@@ -5,7 +5,7 @@ Adjacent to XIV in the Shell:
 - Google colab [notebook](https://colab.research.google.com/github/zqsz-xiv/xivintheshell-ama-sim-notebook/blob/main/in_the_shell_with_ama_sim.ipynb) for running rotations through Amarantine's combat simulator (only tested for BLM/PCT, may need some updates)
 
 Game knowledge:
-- [FFXIV community wiki](https://ffxiv.consolegameswiki.com/wiki/FF14_Wiki): useful for quick lookup of game assets and skill information (including values in order patches and with/without traits)
+- [FFXIV community wiki](https://ffxiv.consolegameswiki.com/wiki/FF14_Wiki): useful for quick lookup of game assets and skill information (including values in older patches and potencies with/without traits)
 - [Official FFXIV job guides](https://na.finalfantasyxiv.com/jobguide/battle/)
 - [Allagan Studies](https://www.akhmorning.com/allagan-studies/): stat formulas, LB generation, other stuff about game internals
 - DT application delay [spreadsheet](https://docs.google.com/spreadsheets/d/1Emevsz5_oJdmkXy23hZQUXimirZQaoo5BejSzL3hZ9I/edit?gid=1868377879)
