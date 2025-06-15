@@ -509,19 +509,20 @@ To render the rectangles for these buffs, you will also need to modify the `draw
 At the end of it all, a PR for a fully-supported job (including level sync, which we haven't really covered in this section) should touch at least the following files:
 
 ```
+├── public
+|   └── assets
+│       ├── Buffs
+│       │   ├── $YOUR_JOB
+│       │   │   └── (a bunch of png files)
+│       │   └── Role (if you added role actions)
+│       │       └── (a bunch of png files)
+│       └── Skills
+│           ├── $YOUR_JOB
+│           │   └── (a bunch of png files)
+│           └── Role (if you added role actions)
+│               └── (a bunch of png files)
 └── src
     ├── Components
-    │   ├── Asset
-    │   │   ├── Buffs
-    │   │   │   ├── $YOUR_JOB
-    │   │   │   │   └── (a bunch of png files)
-    │   │   │   └── Role (if you added role actions)
-    │   │   │       └── (a bunch of png files)
-    │   │   └── Skills
-    │   │       ├── $YOUR_JOB
-    │   │       │   └── (a bunch of png files)
-    │   │       └── Role (if you added role actions)
-    │   │           └── (a bunch of png files)
     │   ├── ColorTheme.tsx
     │   ├── DamageStatistics.tsx
     │   ├── Jobs
