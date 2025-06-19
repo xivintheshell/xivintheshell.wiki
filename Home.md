@@ -12,6 +12,7 @@
 - SMN
 - DRG
 - PLD
+- BLU
 
 with more on the way.
 
