@@ -1,10 +1,5 @@
 _Last updated: 6 June 2025_
 
-## Timeline Canvas
-- Multi-select starting/ending a "wait" action makes canvas selection shading extend to 0 ([#119](https://github.com/xivintheshell/xivintheshell/issues/119))
-
-- 从“等时间”开始的多选会显示出到零秒的阴影（[#119](https://github.com/xivintheshell/xivintheshell/issues/119)）。
-
 ## Timeline Editor
 These bugs pertain to changing the active timeline slot while an edit is in-progress.
 - Swapping timelines with an active edit will save the edit instead of discarding it as intended.
