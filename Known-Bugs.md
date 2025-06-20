@@ -1,4 +1,4 @@
-_Last updated: 6 June 2025_
+_Last updated: 19 June 2025_
 
 ## Timeline Editor
 These bugs pertain to changing the active timeline slot while an edit is in-progress.
