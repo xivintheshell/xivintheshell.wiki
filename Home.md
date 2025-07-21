@@ -1,20 +1,3 @@
-**FFXIV in the Shell** is a job simulator and rotation planner for Final Fantasy XIV. It currently supports the following jobs:
-- BLM
-- PCT
-- RDM
-- SAM
-- DNC
-- MCH
-- RPR
-- WAR
-- BRD
-- GNB
-- SMN
-- DRG
-- PLD
-- BLU
-- DRK
+**FFXIV in the Shell** is a job simulator and rotation planner for Final Fantasy XIV. It currently supports every job in the game (including partial support for BLU), with the exception of SCH.
 
-with more on the way.
-
-Join [our thread](https://discord.com/channels/277897135515762698/1255782490862387360) in The Balance's Discord if you have any questions or feedback!
+Join [our support channel](https://discord.com/channels/277897135515762698/1255782490862387360) in The Balance's Discord if you have any questions or feedback!
