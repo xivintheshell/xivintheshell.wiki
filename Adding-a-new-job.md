@@ -40,33 +40,32 @@ This section breaks down the steps for implementing a new job. We recommend that
 Open `src/Game/Data/Jobs.ts` and find the appropriate `Job` role record. Update the `ImplementationLevel` property of the job you're implementing to `"TESTING"`. This will allow it to be displayed in the job selection dropdown, with a notation that it's still being tested so players know it's a newly added job and can expect bugs and breaking updates. You can change this property to `"LIVE"` once it's fairly stable.
 
 
-
 ## 1. Downloading Assets
 Assets for skill and buff icons are pulled from [xivapi](https://xivapi.com/docs/Icons). We choose to download them and serve them ourselves because the images are fairly small, and we have a sizable userbase in China that may be impacted by the Great Firewall if we serve assets from another domain ([discord discussion](https://discord.com/channels/277897135515762698/1255782490862387360/1276735130748063764)).
 
-You will need to manually comb the icon sets to identify the appropriate icons for your job--the [XIV-ID](https://arcanedisgea.github.io/xiv-id/) website lets you search for skills/buffs by name, and can help make this process easier. At the time of writing (patch 7.05), skill icons are in sets 002000 and 003000; and buff icons in 010000, 012000, and 013000. Skill icons for skills learned by base classes (not jobs) are found in set 000000.
+**Note:** Most of the work needed to retrieve assets and generate basic skill and resource declarations is handled automatically by the `scripts/generate_job_data.py` Python script, which parses the HTML content of the English and Chinese job guide pages, and automatically performs queries to xivapi to retrieve data. See the script itself for instructions on how to set up and run it for your new job. If you cannot run Python for whatever reason and need to mass-download job or skill icons, please refer to `scripts/download_xivapi_icons.sh` instead.
 
-Stacking buffs are somewhere between 017000, 018000, 019000, and 200000. You may need to look pretty hard to find the desired ones.
-
-You can download images manually (either via `curl`/`wget` or by right-click + download from your browser), but you'll have to write a fair amount of boilerplate to make these assets accessible to code. Instead, you should modify `scripts/download_xivapi_icons.sh` script to automatically download and organize them.
+If you need to manually retrieve icons for whatever reason, the [XIV-ID](https://arcanedisgea.github.io/xiv-id/) website lets you search for skills/buffs by name. If a buff can have multiple stacks (like RDM's Manafication), you can usually retrieve the image with the next higher amount of stacks by incrementing the number in the URL.
 
 #### Skill Icons
-**If you used `download_xivapi_icons.sh`, this portion was already done automatically for you.** If you did not, then create a folder under `public/assets/Skills/` with the abbreviation of your job, like [`public/assets/Skills/PCT`](https://github.com/xivintheshell/xivintheshell/tree/main/public/assets/Skills/PCT). Move your downloaded `.png` files here, and rename each with the name of the skill as it appears in game (including spaces and punctuation). **If the skill has a colon (`:`) in it, omit the colon character from the name**, since some file systems don't like it. For example, `Tengentsu's Foresight.png` is an acceptable name, but `Hissatsu: Senei.png` should be named `Hissatsu Senei.png` instead.
+**If you used `generate_job_data.py`, this portion was already done automatically for you.** If you did not, then create a folder under `public/assets/Skills/` with the abbreviation of your job, like [`public/assets/Skills/PCT`](https://github.com/xivintheshell/xivintheshell/tree/main/public/assets/Skills/PCT). Move your downloaded `.png` files here, and rename each with the name of the skill as it appears in game (including spaces and punctuation). **If the skill has a colon (`:`) in it, omit the colon character from the name**, since some file systems don't like it. For example, `Tengentsu's Foresight.png` is an acceptable name, but `Hissatsu: Senei.png` should be named `Hissatsu Senei.png` instead.
 
 These assets will be semi-automatically mapped to the corresponding skill later on.
 
 #### Buff Icons
-**If you used `download_xivapi_icons.sh`, this portion was already done automatically for you.** If you did not, then create a folder under `public/assets/Buffs/` with the abbreviation of your job, like [`public/assets/Buffs/PCT`](https://github.com/xivintheshell/xivintheshell/tree/main/public/assets/Buffs/PCT). As with skills, move your downloaded `*.png` files here, and rename them according to their in-game names. If a buff has multiple stacks to it, xivapi will contain separate images for every possible number of stacks. Rename the 1-stack image to the name of the buff (e.g. `Triplecast.png`), and append the number of stacks to the end of the name for higher numbers (`Triplecast2.png` and `Triplecast3.png`); these will be semi-automatically recognized by the codebase.
+**If you used `generate_job_data.py`, this portion was already done automatically for you.** If you did not, then create a folder under `public/assets/Buffs/` with the abbreviation of your job, like [`public/assets/Buffs/PCT`](https://github.com/xivintheshell/xivintheshell/tree/main/public/assets/Buffs/PCT). As with skills, move your downloaded `*.png` files here, and rename them according to their in-game names. If a buff has multiple stacks to it, xivapi will contain separate images for every possible number of stacks. Rename the 1-stack image to the name of the buff (e.g. `Triplecast.png`), and append the number of stacks to the end of the name for higher numbers (`Triplecast2.png` and `Triplecast3.png`); these will be semi-automatically recognized by the codebase.
 
 ## 2. Declaring Job Logic
+**If you used `generate_job_data.py`, this portion was mostly done automatically for you.** Some generated data may be inaccurate due to oversights in the job guide parsing code, so please verify all data yourself.
+
 `src/Game/` is the folder where all the game-related magic happens. Let's take a look inside.
 
 Before you write any substantive code, you will first be declaring a metric ton of data in `src/Game/Data/Jobs/JOB_NAME.ts`, `src/Game/Common.ts` and `src/Game/Jobs/`. Well, not "metric" since Eorzea uses yalms and onzes and whatever, but you get the point.
 
 The majority of the data a job needs to define will be housed in it's `JOB_NAME.ts` file under `src/Game/Data/Jobs`. This consists of size different `Record` objects that define the various kinds of data a job needs:
-- `JOB`_ACTIONS: The actions a job can take (ie. GCDs and oGCDs)
+- `JOB`_ACTIONS: The actions a job can take (i.e. GCDs and oGCDs)
 - `JOB`_COOLDOWNS: Cooldown tracking objects for any actions that have a cooldown other than the GCD
-- `JOB`_GAUGES: The job's gauge resources (ie. Polyglot, Esprit, Paint, etc.)
+- `JOB`_GAUGES: The job's gauge resources (i.e. Polyglot, Esprit, Paint, etc.)
 - `JOB`_STATUSES: The status effects the job's actions can apply (personal and party damage buffs, proc statuses, shields, damage over time effects, etc.)
 - `JOB`_TRACKERS: Internal trackers to help implement job logic (Combo states, for example)
 - `JOB`_TRAITS: Traits that may impact job logic (ie. traits that upgrade actions to improved versions, affect potencies, or modify cooldowns)
@@ -94,11 +93,15 @@ function makeResource(
     params: {
         default?: number,   // The amount of the resource at the start of a fight (defaults to 0)
         timeout?: number,   // The number of seconds it takes for the resource to expire after being applied (no expiration by default)
+        warnOnTimeout?: boolean;
+        warnOnOvercap?: boolean;
     },
 )
 ```
 
 Any resources declared via this function will automatically be initalized to `GameState.resources`. We strongly recommend making a helper function (like `makeBLMResource` that just calls `makeResource("BLM", ...)`) to avoid extra typing. You'll use this function for job gauge elements, buffs, and combo trackers alike; we'll determine how they're displayed to users later on.
+
+If `warnOnTimeout` or `warnOnOvercap` are set, a warning (shown as a yellow caution triangle in the canvas) will be displayed if the buff's timer expires, or if the buff's quantity would exceed the maximum declared value.
 
 ***
 
@@ -165,7 +168,7 @@ Timer-based recurring events (including DoT effects) are handled by the `registe
 
 For other recurring events, like a gauge that fills on a timer, override the `jobSpecificRegisterRecurringEvents` function. Within this, define a function that calls `this.resources.addResourceEvent`, and set the `fnOnRsc` callback to recursively call this function. You can more or less follow the structure of BLM's `recurringPolyglotGain` function, which gains a stack of `Polyglot` every thirty seconds:
 ```ts
-let recurringPolyglotGain = (rsc: Resource) => {
+const recurringPolyglotGain = (rsc: Resource) => {
     if (this.hasEnochian()) {
         if (rsc.availableAmount() === rsc.maxValue) {
             controller.reportWarning(WarningType.PolyglotOvercap);
@@ -185,7 +188,7 @@ recurringPolyglotGain(this.resources.get("POLYGLOT"));
 #### Accessing gauges and timer durations
 To access the current amount of a particular job gauge associated with `resource`, call `this.resources.get(resource).availableAmount()`. To get the duration remaining on a buff, use `this.resources.timeTillReady(resource)`.
 
-We very very strongly recommend that you create helper functions on your job state class to describe common behavior. These can be both very simple, like [`PCTState::getHammerStacks`](https://github.com/xivintheshell/xivintheshell/blob/3f517fa9e22fa07a829e6b2134b41db74a9826ab/src/Game/Jobs/PCT.ts#L113), which determines the amount of stacks remaining on the "Hammer Time" buff, or more complex, like [`PCTState::doFiller`](https://github.com/xivintheshell/xivintheshell/blob/3f517fa9e22fa07a829e6b2134b41db74a9826ab/src/Game/Jobs/PCT.ts#L117), which determines buff consumption and gauge generation for PCT's filler spells.
+We very very strongly recommend that you create helper functions on your job state class to describe common behavior. These can be both very simple, like [`PCTState::getHammerStacks`](https://github.com/xivintheshell/xivintheshell/blob/dcb87f30790f3f977b40ae1c3f28d15d5e48da3d/src/Game/Jobs/PCT.ts#L165-L167), which determines the amount of stacks remaining on the "Hammer Time" buff, or more complex, like [`PCTState::doFiller`](https://github.com/xivintheshell/xivintheshell/blob/dcb87f30790f3f977b40ae1c3f28d15d5e48da3d/src/Game/Jobs/PCT.ts#L169-L173), which determines buff consumption and gauge generation for PCT's filler spells.
 
 Here are a few pre-defined `GameState` helper functions you may find useful:
 
@@ -199,6 +202,13 @@ Checks if `rscType` has at least `atLeast ?? 1` stacks available.
 ***
 
 ```ts
+function hasResourceExactly(rscType: ResourceKey, target: number): boolean
+```
+Checks if `rscType` has exactly `target` stacks available.
+
+***
+
+```ts
 function enqueueResourceDrop(rscType: ResourceKey, delay?: number, toConsume?: number)
 ```
 Starts a timer that will consume `toConsume` (or all available if unspecified) stacks of `rscType` after `delay` seconds, automatically canceling any existing timers on the resource. If `delay` is unspecified, then the method will try to determine the timeout from its `makeResource` declaration.
@@ -206,9 +216,16 @@ Starts a timer that will consume `toConsume` (or all available if unspecified) s
 ***
 
 ```ts
-function tryConsumeResource(rscType: ResourceKey, consumeAll: boolean = false)
+function gainStatus(rscType: ResourceKey, stacks: number = 1)
 ```
-Attempts to consume a single stack of the resource, canceling its drop timer if the resource reaches 0 stacks. When `consumeAll` is set, this will instead try to consume all remaining stacks.
+Gain stacks of a resource or status, automatically calling `enqueueResourceDrop` if it has a timeout specified in its `makeResource` declaration.
+
+***
+
+```ts
+function tryConsumeResource(rscType: ResourceKey, consumeAll: boolean = false): boolean
+```
+Attempts to consume a single stack of the resource, canceling its drop timer if the resource reaches 0 stacks. When `consumeAll` is set, this will instead try to consume all remaining stacks. Returns `true` if any stacks were consumed, `false` otherwise.
 
 ***
 
@@ -216,6 +233,7 @@ Attempts to consume a single stack of the resource, canceling its drop timer if 
 function setComboState(rscType: ResourceKey, newValue: number)
 ```
 Attempts to set a resource representing a combo counter to the specified value, and resets its timer to 30 seconds. If `newValue` is 0, existing timers are canceled and no new timer is set.
+
 
 ***
 
@@ -334,7 +352,7 @@ The tradeoff with this approach is that the logic becomes a little harder to rea
 
 As mentioned earlier, combo logic is not explicitly encoded inside the skill constructors. Instead, combo counters are treated as generic resources with 30-second timers.
 
-Combo actions usually have increased potency if performed as a combo. This can be effectively captured within your job's `makeGCD_JOB` helper function by adding an extra parameter, like this example for implementing RDM's melee combo (abridged for readability):
+Combo actions usually have increased potency if performed as a combo. These increases are treated as a potency modifier, and can automatically be computed by passing the optional `combo` argument to the weaponskill constructor, like this example for implementing RDM's melee combo (abridged for readability):
 
 ```ts
 class RDMState extends GameState {
@@ -370,7 +388,7 @@ class RDMState extends GameState {
             // Non-combo abilities should cancel all combos
             counters = [0, 0, 0]
         }
-        if (skill === "ENCHANTED_REPRISE") {
+        if (skill !== "ENCHANTED_REPRISE") {
             // Enchanted Reprise does not touch existing combo timers
             // Otherwise, advance the newly computed combo counters
             this.setComboState("RDM_MELEE_COUNTER", counters[0]);
@@ -403,9 +421,6 @@ const makeMeleeGCD = (name: ActionKey, unlockLevel: number, params: {
         onConfirm: onConfirm,
         jobPotencyModifiers: (state) => {
             const mods: PotencyModifier[] = [];
-            if (params.combo && state.resources.get(params.combo.resource).availableAmount() === params.combo.resourceValue) {
-                mods.push(makeComboModifier(getBasePotency(state, params.combo.potency) - getBasePotency(state, params.potency)));
-            }
             if (!isPhysical) {
                 if (state.hasResourceAvailable("EMBOLDEN")) {
                     mods.push(Modifiers.EmboldenMagic);
@@ -604,58 +619,13 @@ On-hit effects can be added via the `onApplication` handle of skill constructors
 ### Positionals
 Users can toggle whether skills will trigger flank/rear positional bonuses by toggling a pair of always-present buffs in the skill window.
 
-As with combo status, positionals are not given any special treatment in a skill definition, and use the generic potency modifier system. Use the helper `makePositionalModifier` and `makeComboModifier` functions to create these modifier objects.
+As with combo status, positionals given special treatment in skill definitions. Specify the `positional` argument to automatically compute potency gains from hitting positionals:
 
-For example, SAM implements positional potencies with the extra `positional` argument in the `makeGCD_SAM` constructor:
 ```
 positional?: {
 	potency: number | Array<[TraitKey, number]>;
 	comboPotency: number | Array<[TraitKey, number]>;
 	location: "flank" | "rear";
-};
-```
-
-This is accessed as follows in the `jobPotencyModifiers` function:
-```
-const jobPotencyModifiers = (state: Readonly<SAMState>) => {
-	const mods: PotencyModifier[] = state.hasResourceAvailable("FUGETSU")
-		? [state.getFugetsuModifier()]
-		: [];
-	if (params.jobPotencyModifiers) {
-		mods.push(...params.jobPotencyModifiers(state));
-	}
-	const hitPositional =
-		params.positional &&
-		(state.hasResourceAvailable("TRUE_NORTH") ||
-			(params.positional.location === "flank" &&
-				state.hasResourceAvailable("FLANK_POSITIONAL")) ||
-			(params.positional.location === "rear" &&
-				state.hasResourceAvailable("REAR_POSITIONAL")));
-	if (params.combo && state.checkCombo(params.combo.resource)) {
-		mods.push(
-			makeComboModifier(
-				getBasePotency(state, params.combo.potency) -
-					getBasePotency(state, params.basePotency),
-			),
-		);
-		// typescript isn't smart enough to elide the null check
-		if (params.positional && hitPositional) {
-			mods.push(
-				makePositionalModifier(
-					getBasePotency(state, params.positional.comboPotency) -
-						getBasePotency(state, params.combo.potency),
-				),
-			);
-		}
-	} else if (params.positional && hitPositional) {
-		mods.push(
-			makePositionalModifier(
-				getBasePotency(state, params.positional.potency) -
-					getBasePotency(state, params.basePotency),
-			),
-		);
-	}
-	return mods;
 };
 ```
 
@@ -714,7 +684,7 @@ This behavior is controlled in `GameState::requestToggleBuff` in `src/Game/GameS
 
 ## Other XIV in the Shell features
 ### Raising xivanalysis-style warnings
-XIV in the Shell displays warnings in the timeline in the form of small yellow ! triangles, which display more detailed information when hovered. These should be raised from a skill's `onConfirm`/`onApplication` via `controller.reportWarning` when an undesirable state change (e.g. gauge overcap, buff drop) occurs.
+XIV in the Shell displays warnings in the timeline in the form of small yellow ! triangles, which display more detailed information when hovered. If a buff should be used before it times out, set `warnOnTimeout` to `true` in its `makeResource` declaration. If a gauge should not be overcapped, similarly set `warnOnOvercap`. Other special cases should be raised from a skill's `onConfirm`/`onApplication` via `controller.reportWarning` when an undesirable state change occurs.
 
 Avoid raising warnings for actions that already fail loudly. For example, if a cast is canceled the users will already see an error, and there is no need to warn them again.
 
@@ -741,7 +711,4 @@ Exporting is performed by `Controller::getAmaSimCsv` in `src/Controller/Controll
 My (shanzhe's) quick, vibes-based evaluation of how hard it would be to implement other jobs in the Shell. I have all jobs at level cap but I really only play casters, tanks, and healers, so take these with a grain of salt.
 - All healers: easy, unless we want to be accurate about SCH pet jank
   - Akairyu's note: Healing potencies in addition to damage potencies is turning out to be a headache. Might be better to wait on any others of these until I have Sage done...
-- MNK: easy, except for chakra generation under brotherhood (could just assume nothing is generated by party members, or add an RNG to simulate it)
-- NIN: easy except for pet potency, mudras might need some special handling since we don't account for "non-spell/weaponskill abilities that roll the GCD" currently (Akairyu - can start from the Dance Step actions in DNC and go from there, they should be somewhat similar)
-- VPR: easy
 - FSH: maybe
