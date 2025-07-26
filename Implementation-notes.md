@@ -76,3 +76,22 @@ The `startsAuto` field determines if a skill should begin auto-attacks. In-game,
 Actions with cast bars will delay the auto timer for the duration of the cast bar (including sps/sks and the slidecast window, but excluding caster tax).
 
 At the time of writing (5/15/25), we do not currently provide a way to "macro" pull, where the first weaponskill usage is performed with a macro in order to not trigger auto-attacks and delay initial aggro from the boss.
+
+# SCH
+
+xivintheshell does not currently model Embrace, because pet behavior is weird. We also ignore any delays from using fairy abilities in quick succession.
+
+If a fairy ability is used soon before Summon Seraph/Dissipation, or the end of the Summon Seraph timer, we report a warning that the ability is likely to ghost.
+
+All fairy abilities (Fey Blessing, Whispering Dawn/Angel's Whisper, Consolation, Fey Union, and Fey Illumination) are assumed to have a 0.09s delay between the player pressing the skill and the fairy's "prepares" event. We then assume a fixed application delay for each of these skills (values provided courtesy of Caro):
+<table>
+<tr><th>Ability</th><th>Pet Prepares -> Application</th></tr>
+<tr><td>Fey Blessing</td><td>0.667</td></tr>
+<tr><td>Whispering Dawn</td><td>1.156</td></tr>
+<tr><td>Angel's Whisper</td><td>1.029</td></tr>
+<tr><td>Consolation</td><td>0.889</td></tr>
+<tr><td>Fey Union/Aetherpact*</td><td>0.668</td></tr>
+<tr><td>Fey Illumination</td><td>1.205</td></tr>
+</table>
+
+\*Aetherpact's healing occurs on a 3s server tick independent of when the ability was used.
