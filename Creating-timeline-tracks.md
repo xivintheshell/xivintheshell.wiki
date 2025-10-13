@@ -47,3 +47,6 @@ The following FFLogs filter expressions are extremely useful for analyzing logs,
 - `type="headmarker"`: Represents when a head marker (stack, spread, defamation, etc.) becomes visible. Useful for telegraphs that don't immediately follow a cast bar.
 
 Also check other log tabs (especially Debuffs, Damage Taken, and Resources) to find timings that aren't included in the cast list.
+
+## NOTE
+For some reason, most castbars in a log are 0.3s shorter than they actually appear in-game (for example, a 3.00s cast will typically be shown with a  "2.70 sec" Begin Cast event). To compensate for this, newer versions of the script add 0.3 to all cast durations; all manually-entered Begin Cast events should therefore be shortened by 0.3s to compensate.
