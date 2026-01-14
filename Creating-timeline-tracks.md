@@ -16,6 +16,7 @@ Add the following 4 columns to the log export:
 - `Color`: the case-sensitive string of the color the use (see the manual marker adding tab in XIV in the Shell for available colors)
 - `Override Description`: text to display on the marker (otherwise will be the name in the `Ability` column)
 - `Hide Text`: if "y", then hides text and only displays it on mouseover
+- `No Adjust`: if non-empty and the row is a "Begin Cast" event, then do not add 0.3s to this event's duration. Events on the untargetable track never receive a 0.3s adjustment.
 
 **Only rows that have populated Track and Color fields will be processed by the csv2track script.**
 
@@ -49,4 +50,4 @@ The following FFLogs filter expressions are extremely useful for analyzing logs,
 Also check other log tabs (especially Debuffs, Damage Taken, and Resources) to find timings that aren't included in the cast list.
 
 ## NOTE
-For some reason, most castbars in a log are 0.3s shorter than they actually appear in-game (for example, a 3.00s cast will typically be shown with a  "2.70 sec" Begin Cast event). To compensate for this, newer versions of the script add 0.3 to all cast durations; all manually-entered Begin Cast events should therefore be shortened by 0.3s to compensate.
+For some reason, most castbars in a log are 0.3s shorter than they actually appear in-game (for example, a 3.00s cast will typically be shown with a  "2.70 sec" Begin Cast event). To compensate for this, newer versions of the script add 0.3 to all cast durations; all manually-entered Begin Cast events not on the Untargetable track should therefore be shortened by 0.3s to compensate. To avoid this compensation, add a value in the "No Adjust" column for this row.
