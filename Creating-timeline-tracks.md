@@ -46,6 +46,7 @@ I (shanzhe) roughly adhere to a coloring convention inspired by graphics like [t
 The following FFLogs filter expressions are extremely useful for analyzing logs, and reveal events that are not necessarily included in boss casts.
 - `type="targetabilityupdate"`: All targetable/untargetable transition events. Some boss/add deaths are included here, but not all; check the enemy "deaths" tab of the log to be sure.
 - `type="headmarker"`: Represents when a head marker (stack, spread, defamation, etc.) becomes visible. Useful for telegraphs that don't immediately follow a cast bar.
+- `type="tether"`: Shows when a tether attaches to a player or object.
 
 Also check other log tabs (especially Debuffs, Damage Taken, and Resources) to find timings that aren't included in the cast list.
 
