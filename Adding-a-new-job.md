@@ -709,6 +709,6 @@ Exporting is performed by `Controller::getAmaSimCsv` in `src/Controller/Controll
 
 ## Evaluation of Unimplemented Jobs
 My (shanzhe's) quick, vibes-based evaluation of how hard it would be to implement other jobs in the Shell. I have all jobs at level cap but I really only play casters, tanks, and healers, so take these with a grain of salt.
-- All healers: easy, unless we want to be accurate about SCH pet jank
-  - Akairyu's note: Healing potencies in addition to damage potencies is turning out to be a headache. Might be better to wait on any others of these until I have Sage done...
+- All healers: mostly done modulo pet jank and actual healing information
+- BST: easier than you might expect, but depends on how important it is to model pet application delay and consumable effects
 - FSH: maybe
